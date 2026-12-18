@@ -374,3 +374,84 @@ mingw toolchain.
 
 **Revisit trigger.** First real Windows build (O1 spike) links and runs the
 full test suite; remove this entry when that passes.
+
+**Update (v2 round).** The verification bar moved up: the *whole* shell and
+engine now `cargo check` against the real `x86_64-pc-windows-gnu` target
+with the actual dependency graph (including libsqlite3-sys's bundled C and
+tauri-winres), using a user-local `zig cc` cross toolchain with
+`x86_64-w64-mingw32-*` shims — no mincore/SDK access needed. This proves
+every Rust type in the Windows build path, not just FFI signatures; linking
+and runtime remain O1-spike territory (unchanged trigger).
+
+---
+
+# v2 (TK-DESIGN-002) deviations & interpretations
+
+Entries 25–30 record how the combined v1+v2 spec was read for this
+implementation. The pre-implementation design decisions themselves live in
+`docs/TK-V2-REVIEW.md` (R1–R9, all approved by the spec owner); these
+entries cover implementation-level readings made while coding.
+
+## 25. AC #1 restated: "82 tests pass without modification" (INF, v2)
+
+**Spec reading.** TK-DESIGN-002 §5.3 criterion 1 says "All 82 v1 engine
+tests continue to pass without modification", but §2.2 deletes the intents
+three of them drive and §2.1/§5.1 make two view fields nullable
+(compile-breaking ~10 assertions in a typed language).
+
+**Implementation (approved as R1).** All 82 v1 tests still pass; the edits
+are *mechanical `Option`-type adaptations only* (e.g.
+`assert_eq!(o.remaining_seconds, 400)` → `Some(400)`) plus the deprecated
+`SET_RECURRING_CHECK`/`ACK_RECURRING_CHECK` shims preserving the entire v1
+§3.6 contract over the migrated row (bounds, event tokens, snapshot view).
+Zero behavioral changes were made to any v1 test.
+
+**Revisit trigger.** None — the shims retire with the v1 surfaces
+(expected v2.1) and the restated criterion becomes moot.
+
+## 26. `routine_instance` carries three resolved columns (EXT, v2 — R2)
+
+The §1.2 instance table omits `ping_interval_seconds`, `prewarn_seconds`
+and `window_remind_minutes`, yet `START_ROUTINE` and the window cue need
+them at use time; re-reading the template would let later edits/deletes
+retroactively change today's instance. They are resolved (inheriting
+`default_ping_interval`/`default_prewarn` when the template is null) and
+copied onto the instance at materialization. Column list in §1.2 is
+extended accordingly.
+
+## 27. `DELETE_ROUTINE` instance disposition (INF, v2 — R3)
+
+The spec is silent about already-materialized instances on delete.
+UPCOMING instances on OPEN days cascade-delete (checklists too);
+STARTED/COMPLETED/SKIPPED instances are retained for history with
+`template_id = NULL` (`ON DELETE SET NULL` in the schema, plus an explicit
+orphan pass in the handler — belt and braces).
+
+## 28. Explicit `SKIP_ROUTINE` queues debt and advances cadence (INF, v2 — R4)
+
+A skip is an *unfinished ending*, so `on_unfinished = QUEUE_DEBT` converts
+the instance into a FLOATING/PARKED obligation exactly like the SLEEP
+cleanup does (postpone_count 0, `triaged_day_id` stamped when mid-day — it
+must not re-close the gate). Skipping also advances `FROM_COMPLETION`
+cadence (`local_today + interval_days`) so consciously skipped chores stop
+nagging daily; the silent SLEEP cleanup leaves `next_due_date` untouched.
+
+## 29. `quiet_mode` `true → false` re-anchors alerts (DEV, v2 — R5)
+
+The spec only *suppresses* alert firing during quiet mode; taken literally,
+N alerts whose due times pass while quiet would emit N simultaneous
+`ALERT_DUE` notices the moment quiet ends. On the `true → false` transition
+(either intent path) enabled alerts clear `pending_since` and re-anchor
+`next_due_at = now + interval` — mirroring the WAKE rule. Implementation
+note: the transition detector reads the pre-mutation value
+(`apply_quiet_mode(enabled, was_quiet)`), since `SET_SETTING` assigns
+`self.settings` before the side effects run.
+
+## 30. Alerts sweep runs after the block state machine; legacy token preserved (INF, v2)
+
+Tick order: triage deferral → suspend divergence → block machine →
+routine-window cues → alert sweep. Running alerts after the block machine
+means a ping cleared this tick releases held alerts this same tick (≤ 1 s
+reaction, T64). The migrated v1 recurring-check row keeps logging
+`RECURRING_CHECK_DUE` (never `ALERT_DUE`) so the deprecated shims and any
+v1 surface behave identically (R1).

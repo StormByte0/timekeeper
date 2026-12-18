@@ -6,7 +6,10 @@ block** with a count-up timer, **periodic check-in pings** with a soft
 pre-warning, and a **capped queue of movable obligations** created when you
 postpone — nothing is ever silently scheduled for you.
 
-Implemented against **TK-DESIGN-001 v1.5.4** and its rationale record
+Implemented against **TK-DESIGN-001 v1.5.4**, the v2 expansion
+**TK-DESIGN-002 v2.0** (routines, untimed blocks, periodic alerts,
+checklists, queue capture — with the negotiated resolutions recorded in
+`docs/TK-V2-REVIEW.md`) and its rationale record
 **TK-DECISIONS-001** (both archived under [`docs/spec/`](docs/spec/)).
 Every deviation from the spec is recorded with its reasoning in
 [`docs/DEVIATIONS.md`](docs/DEVIATIONS.md).
@@ -15,7 +18,7 @@ Every deviation from the spec is recorded with its reasoning in
 
 | Crate | What it is | Status |
 |---|---|---|
-| [`crates/timekeeper-engine`](crates/timekeeper-engine) | The sole-writer core: day/block state machine, ping scheduling, obligation queue, idle detection, crash recovery, SQLite persistence. UI-free, shell-free. | **Compiles + 82 tests green** (incl. the spec's §14.2 matrix and T-series). Windows clock/linkage fixed in v0.1.1 — the interrupt-time pair is resolved at runtime, so MSVC/mingw links without mincore. |
+| [`crates/timekeeper-engine`](crates/timekeeper-engine) | The sole-writer core: day/block state machine, ping scheduling, obligation queue, idle detection, crash recovery, SQLite persistence — plus all v2 features: routine templates/instances with CLOCK / AFTER_WAKE / WIND_DOWN anchors, untimed & SKIP_CLEAN blocks, periodic alerts, checklists, anytime queue capture and atomic switch flows. UI-free, shell-free. | **Compiles + 96 tests green**: all 82 v1 tests (zero behavioral edits; deprecated recurring-check shims keep the old contract alive) and the full v2 suite T57–T70, incl. the schema v1→v2 migration test built over a hand-made v1 database. Windows clock/linkage fixed in v0.1.1 — the interrupt-time pair is resolved at runtime, so MSVC/mingw links without mincore. |
 | [`crates/timekeeper-cli`](crates/timekeeper-cli) | Headless JSON-lines driver for the engine — the "week-1 daemon" prototyping shape blessed by ADR-003. | **Compiles + smoke-tested** |
 | [`apps/timekeeper-shell`](apps/timekeeper-shell) | Tauri v2 desktop shell: tray, always-on-top pill, non-focus-stealing check-in surface, global hotkeys, OS idle integration, platform hooks. | **Compiles** (`cargo check`, Linux host with stub pkg-config metadata); the `cfg(windows)` paths are signature-verified against the real windows-sys 0.59 by the in-repo [`tools/win-sig-check`](tools/win-sig-check/README.md) harness. Runtime verification on real Windows/macOS hardware is the remaining O1 spike work (docs/O1_SPIKE.md). |
 
