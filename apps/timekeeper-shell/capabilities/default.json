@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/schema/capability",
+  "identifier": "default",
+  "description": "Capabilities for all Timekeeper surfaces. The pill and check-in surfaces never take focus (§5.2/§9.2); the focus hotkey temporarily restores focusability on Windows (platform.rs).",
+  "windows": ["main", "pill", "checkin"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-show",
+    "core:window:allow-hide",
+    "core:window:allow-set-focus",
+    "core:window:allow-set-position",
+    "core:window:allow-set-size",
+    "core:window:allow-scale-factor",
+    "core:window:allow-inner-position",
+    "core:window:allow-outer-position",
+    "core:window:allow-is-focused",
+    "core:window:allow-set-always-on-top",
+    "core:event:default",
+    "notification:default"
+  ]
+}

@@ -1,0 +1,28 @@
+[package]
+name = "win-sig-check"
+version = "0.0.0"
+edition = "2021"
+publish = false
+# Scratch harness: type-checks the real `cfg(windows)` code paths of the
+# engine + shell on a non-Windows host (see ../gen-win-sig.py). NOT part of
+# the shipped source tree.
+
+[features]
+# Enables the rewritten cfg(any(windows, feature = "wincheck")) blocks.
+default = ["wincheck"]
+wincheck = []
+
+[dependencies]
+# Same versions as apps/timekeeper-shell/Cargo.lock.
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_SystemInformation",
+    "Win32_System_StationsAndDesktops",
+] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+# Standalone scratch crate: not part of the repo workspace (this empty
+# [workspace] table detaches it), own lockfile, never shipped in builds.
+[workspace]

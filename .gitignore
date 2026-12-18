@@ -1,0 +1,21 @@
+# Build artifacts
+/target
+**/target
+**/*.rs.bk
+
+# Local databases produced by dogfooding / tests
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+
+# OS cruft
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.toolchain/
+
+# Windows signature harness (tools/win-sig-check) generated copies + build
+tools/win-sig-check/src/gen/

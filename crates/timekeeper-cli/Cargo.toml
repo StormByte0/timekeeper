@@ -1,0 +1,16 @@
+[package]
+name = "timekeeper-cli"
+description = "Headless week-1 driver for the Timekeeper engine: JSON-lines intents in, JSON-lines events out. Blessed prototyping shape per ADR-003; not the shipping architecture."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "timekeeper-cli"
+path = "src/main.rs"
+
+[dependencies]
+timekeeper-engine = { path = "../timekeeper-engine" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="color-scheme" content="light">
+<title>Timekeeper</title>
+<link rel="stylesheet" href="css/pill.css">
+</head>
+<body>
+
+<div class="pill-card" id="pill-card">
+  <div class="pill-main">
+    <div class="pill-title" id="pill-title"></div>
+    <div class="pill-timer" id="pill-timer"></div>
+    <div class="pill-sub" id="pill-sub"></div>
+  </div>
+  <div class="pill-actions" id="pill-actions">
+    <button class="pill-btn" id="pill-toggle" type="button" hidden>Pause</button>
+    <button class="pill-btn" id="pill-move" type="button" title="Postpone: the remainder goes to your queue" aria-label="Postpone: the remainder goes to your queue" hidden>Move</button>
+  </div>
+</div>
+
+<script src="js/tk.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  var snap = null;
+  var idle = true;
+  var timer = new TK.Timer();
+  var prewarnTimer = null;
+
+  function refresh() {
+    return TK.snapshot().then(function (s) {
+      if (s || snap === null) {
+        snap = s;
+        render();
+      }
+    });
+  }
+
+  function render() {
+    var card = $("pill-card");
+    var day = snap && snap.day;
+    var b = snap && snap.block;
+    var settings = (snap && snap.settings) || {};
+    var op = Number(settings.pill_opacity);
+    card.style.opacity = isFinite(op) && op >= 0.2 && op <= 1 ? String(op) : "";
+
+    if (!day) { setIdle("start your day"); return; }
+    if (!b) { setIdle("no active block"); return; }
+
+    idle = false;
+    card.classList.remove("idle");
+    card.classList.toggle("waiting", b.state === "PENDING_REENTRY");
+
+    $("pill-title").textContent = b.title || "";
+
+    var tog = $("pill-toggle");
+    tog.hidden = !(b.state === "ACTIVE" || b.state === "PAUSED");
+    tog.textContent = b.state === "PAUSED" ? "Resume" : "Pause";
+    tog.setAttribute("aria-label", b.state === "PAUSED" ? "Resume" : "Pause");
+
+    $("pill-move").hidden = !(
+      b.state === "PENDING" || b.state === "ACTIVE" ||
+      b.state === "PAUSED" || b.state === "PENDING_REENTRY"
+    );
+
+    timer.update(b);
+    tick();
+  }
+
+  function setIdle(text) {
+    idle = true;
+    timer.reset();
+    var card = $("pill-card");
+    card.classList.add("idle");
+    card.classList.remove("waiting");
+    $("pill-title").textContent = text;
+    $("pill-timer").textContent = "";
+    $("pill-sub").textContent = "";
+    $("pill-toggle").hidden = true;
+    $("pill-move").hidden = true;
+  }
+
+  /* 250ms ticker: interpolated elapsed, frozen unless ACTIVE */
+  function tick() {
+    var b = snap && snap.block;
+    if (!b || idle) return;
+    var t = TK.formatDur(timer.elapsed());
+    if (timer.overtime()) t += " +"; /* same calm ink, just a plus */
+    $("pill-timer").textContent = t;
+
+    var sub = "";
+    if (b.state === "ACTIVE") {
+      var p = timer.nextPingIn();
+      if (p !== null) {
+        sub = p < 60
+          ? "next check-in in under a minute"
+          : "next check-in in " + TK.formatHuman(Math.floor(p));
+      }
+    } else if (b.state === "PAUSED") {
+      sub = "paused";
+    } else if (b.state === "PENDING_REENTRY") {
+      sub = "waiting for you";
+    } else if (b.state === "PENDING") {
+      sub = "ready";
+    } else if (b.state === "COMPLETED") {
+      sub = "done";
+    } else if (b.state === "POSTPONED" || b.state === "DROPPED") {
+      sub = "moved";
+    }
+    $("pill-sub").textContent = sub;
+  }
+
+  /* tk://block_updated ticks (and BLOCK_UPDATED events) without re-querying */
+  function handleBlockPayload(p) {
+    var blk = null;
+    if (p && typeof p === "object") {
+      blk = (p.elapsed_live !== undefined || p.state !== undefined) ? p : (p.block || null);
+    }
+    if (!blk) { refresh(); return; }
+    if (snap && snap.block) {
+      var merged = Object.assign({}, snap.block);
+      Object.keys(blk).forEach(function (k) {
+        if (blk[k] !== undefined) merged[k] = blk[k];
+      });
+      if (merged.state !== snap.block.state) { refresh(); return; }
+      snap.block = merged;
+      timer.update(merged);
+    } else {
+      refresh();
+    }
+  }
+
+  /* gentle border pulse: CSS transition eases in, holds, eases back — no loops */
+  function prewarnPulse() {
+    var card = $("pill-card");
+    card.classList.add("prewarn");
+    if (prewarnTimer) clearTimeout(prewarnTimer);
+    prewarnTimer = setTimeout(function () {
+      card.classList.remove("prewarn");
+    }, 3000);
+  }
+
+  function after(r) {
+    if (r && r.ok) refresh();
+  }
+
+  $("pill-toggle").addEventListener("click", function () {
+    var b = snap && snap.block;
+    if (!b) return;
+    if (b.state === "ACTIVE") TK.dispatch("PAUSE", {}).then(after);
+    else if (b.state === "PAUSED") TK.dispatch("RESUME", {}).then(after);
+  });
+
+  $("pill-move").addEventListener("click", function () {
+    TK.dispatch("POSTPONE", {}).then(after);
+  });
+
+  /* the whole pill is draggable, except the buttons themselves */
+  document.addEventListener("mousedown", function (e) {
+    if (e.button !== 0) return;
+    if (e.target.closest && e.target.closest("button")) return;
+    var t = window.__TAURI__;
+    var w = t && t.window;
+    if (w && typeof w.getCurrentWindow === "function") {
+      try {
+        var win = w.getCurrentWindow();
+        if (win && typeof win.startDragging === "function") win.startDragging();
+      } catch (err) {
+        console.warn("[pill] dragging isn\u2019t available right now.", err);
+      }
+    }
+  });
+
+  TK.onEvent("*", function (payload, ts, name) {
+    if (name === "BLOCK_UPDATED") {
+      handleBlockPayload(payload);
+      return;
+    }
+    if (name === "PREWARN_EMITTED") prewarnPulse();
+    refresh();
+  });
+  TK.onBlockTick(handleBlockPayload);
+
+  (function init() {
+    refresh().then(function () {
+      TK.startTicker(tick);
+    });
+  })();
+})();
+</script>
+</body>
+</html>

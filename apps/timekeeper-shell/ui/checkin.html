@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="color-scheme" content="light">
+<title>Timekeeper — check-in</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="checkin-body">
+
+<!-- default state: a hidden placeholder; both layouts stay out of view with no event -->
+<div id="placeholder" hidden></div>
+
+<section id="ping-layout" class="checkin-card" aria-labelledby="ping-heading" hidden>
+  <h1 class="checkin-heading" id="ping-heading">Still on it?</h1>
+  <p class="checkin-timer-line">
+    <span class="checkin-timer" id="ping-elapsed">00:00</span><span class="checkin-in muted">in</span>
+  </p>
+  <div class="checkin-actions" id="ping-actions" role="group" aria-label="Check-in choices">
+    <button class="btn btn-primary checkin-main-btn" id="ping-still" type="button" aria-keyshortcuts="1">Still on it</button>
+    <button class="btn" id="ping-snooze" type="button" aria-keyshortcuts="2">Snooze 5m</button>
+    <button class="btn" id="ping-pause" type="button" aria-keyshortcuts="3">Pause</button>
+    <button class="btn" id="ping-postpone" type="button" aria-keyshortcuts="4">Postpone</button>
+    <button class="btn" id="ping-done" type="button" aria-keyshortcuts="5">Done</button>
+  </div>
+</section>
+
+<section id="return-layout" class="checkin-card" aria-labelledby="return-heading" hidden>
+  <h1 class="checkin-heading" id="return-heading">Welcome back</h1>
+  <p class="checkin-away-line" id="return-span">You were away for a bit</p>
+  <div class="checkin-actions return-actions" id="return-actions" role="group" aria-label="Welcome back choices">
+    <button class="btn btn-primary" id="ret-claim" type="button">Count that time</button>
+    <button class="btn" id="ret-keep" type="button">Keep paused</button>
+    <button class="btn" id="ret-postpone" type="button">Postpone</button>
+  </div>
+</section>
+
+<script src="js/tk.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  var snap = null;
+  var mode = null; /* "ping" | "return" | null */
+  var timer = new TK.Timer();
+  var flashTimer = null;
+
+  /* This window never calls focus() on anything — it is non-activating.
+     Keyboard shortcuts below only act while document.hasFocus(). */
+
+  function refresh() {
+    return TK.snapshot().then(function (s) {
+      if (s) {
+        snap = s;
+        afterSnapshot();
+      }
+    });
+  }
+
+  /* §3.5 / §5.2: every snooze affordance uses settings.default_snooze_seconds
+     (carried in the snapshot's settings map) — 300 is only the fallback for
+     a snapshot that somehow lacks it. */
+  function snoozeSeconds() {
+    var v = snap && snap.settings && Number(snap.settings.default_snooze_seconds);
+    return isFinite(v) && v >= 60 && v <= 1800 ? v : 300;
+  }
+
+  function afterSnapshot() {
+    var b = snap && snap.block;
+    if (mode === "return") return; /* a return prompt stays until answered */
+    if (b && b.ping_outstanding) {
+      showPing(false);
+      return;
+    }
+    if (mode === "ping" && b && !b.ping_outstanding) hideAll();
+  }
+
+  function showPing(reemit) {
+    mode = "ping";
+    $("return-layout").hidden = true;
+    $("ping-layout").hidden = false;
+    var b = snap && snap.block;
+    $("ping-heading").textContent = b && b.title
+      ? "Still on \u00AB" + b.title + "\u00BB?"
+      : "Still on it?";
+    if (b) timer.update(b);
+    /* §5.2 button label reflects the configured snooze length. */
+    $("ping-snooze").textContent = "Snooze " + TK.formatHuman(snoozeSeconds());
+    tick();
+    if (reemit) {
+      var card = $("ping-layout");
+      card.classList.add("flash"); /* one gentle CSS transition, no loops */
+      if (flashTimer) clearTimeout(flashTimer);
+      flashTimer = setTimeout(function () { card.classList.remove("flash"); }, 700);
+    }
+  }
+
+  function showReturn(p) {
+    var payload = p && typeof p === "object" ? p : {};
+    mode = "return";
+    $("ping-layout").hidden = true;
+    $("return-layout").hidden = false;
+    var span = Number(payload.span_seconds);
+    $("return-span").textContent =
+      isFinite(span) && span >= 0
+        ? "You were away for " + TK.formatHuman(span)
+        : "You were away for a bit";
+    var offerClaim = payload.offer_claim !== undefined ? !!payload.offer_claim : !!payload.claimable;
+    var offerPostpone = payload.offer_postpone !== undefined ? !!payload.offer_postpone : true;
+    $("ret-claim").hidden = !offerClaim;
+    $("ret-postpone").hidden = !offerPostpone;
+  }
+
+  function hideAll() {
+    mode = null;
+    $("ping-layout").hidden = true;
+    $("return-layout").hidden = true;
+  }
+
+  function hideWindow() {
+    hideAll();
+    return TK.invoke("hide_surface", { surface: "checkin" });
+  }
+
+  function answer(name, payload) {
+    return TK.dispatch(name, payload || {}).then(function (r) {
+      if (r.ok) hideWindow();
+    });
+  }
+
+  $("ping-still").addEventListener("click", function () { answer("STILL_ON_IT", {}); });
+  $("ping-snooze").addEventListener("click", function () { answer("SNOOZE", { seconds: snoozeSeconds() }); });
+  $("ping-pause").addEventListener("click", function () { answer("PAUSE", {}); });
+  $("ping-postpone").addEventListener("click", function () { answer("POSTPONE", {}); });
+  $("ping-done").addEventListener("click", function () { answer("COMPLETE", {}); });
+  $("ret-claim").addEventListener("click", function () { answer("CLAIM_IDLE", {}); });
+  $("ret-keep").addEventListener("click", function () { answer("KEEP_PAUSED", {}); });
+  $("ret-postpone").addEventListener("click", function () { answer("POSTPONE", {}); });
+
+  function tick() {
+    if (mode !== "ping") return;
+    $("ping-elapsed").textContent = TK.formatDur(timer.elapsed());
+  }
+
+  function wantPing(reemit) {
+    return refresh().then(function () { showPing(reemit); });
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (!document.hasFocus()) return;
+
+    if (e.key === "Escape") {
+      if (mode === "ping") {
+        e.preventDefault();
+        /* §5.2: Esc dismisses without disposition — equivalent to
+           Snooze(default_snooze_seconds), not a fixed 5 minutes. */
+        answer("SNOOZE", { seconds: snoozeSeconds() });
+      } else if (mode === "return") {
+        e.preventDefault();
+        hideWindow(); /* put it away; it comes back around if still needed */
+      }
+      return;
+    }
+
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if (e.key === "Enter") {
+      if (e.target instanceof HTMLButtonElement) return; /* focused button handles it */
+      if (mode === "ping") {
+        e.preventDefault();
+        answer("STILL_ON_IT", {});
+      }
+      return; /* return layout: Enter does nothing */
+    }
+
+    if (/^[1-9]$/.test(e.key)) {
+      var wrap =
+        mode === "ping" ? $("ping-actions") :
+        mode === "return" ? $("return-actions") : null;
+      if (!wrap) return;
+      var btns = Array.prototype.filter.call(wrap.querySelectorAll("button"), function (b) {
+        return !b.hidden;
+      });
+      var idx = Number(e.key) - 1;
+      if (idx >= 0 && idx < btns.length) {
+        e.preventDefault();
+        btns[idx].click();
+      }
+    }
+  });
+
+  TK.onEvent("PING_EMITTED", function () { wantPing(false); });
+  TK.onEvent("PING_REEMITTED", function () { wantPing(true); });
+  TK.onEvent("RETURN_PROMPT_REQUIRED", function (p) { showReturn(p); });
+  TK.onEvent("PING_RESPONDED", function () {
+    if (mode === "ping") hideWindow();
+  });
+
+  TK.onEvent("*", function (payload, ts, name) {
+    if (name === "BLOCK_UPDATED") {
+      /* keep the "…in" line smooth without re-querying */
+      if (mode === "ping" && payload && typeof payload === "object") {
+        var blk = payload.elapsed_live !== undefined || payload.state !== undefined ? payload : payload.block;
+        if (blk) {
+          if (snap && snap.block) {
+            var merged = Object.assign({}, snap.block);
+            Object.keys(blk).forEach(function (k) {
+              if (blk[k] !== undefined) merged[k] = blk[k];
+            });
+            snap.block = merged;
+            timer.update(merged);
+          } else {
+            timer.update(blk);
+          }
+        }
+      }
+      return;
+    }
+    if (
+      name === "PING_EMITTED" || name === "PING_REEMITTED" ||
+      name === "RETURN_PROMPT_REQUIRED" || name === "PING_RESPONDED"
+    ) {
+      return; /* handled above */
+    }
+    refresh();
+  });
+
+  (function init() {
+    refresh().then(function () {
+      /* picks up snapshot.block.ping_outstanding if shown without a fresh event */
+      TK.startTicker(tick);
+    });
+  })();
+})();
+</script>
+</body>
+</html>

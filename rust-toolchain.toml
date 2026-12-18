@@ -1,0 +1,7 @@
+# Any stable toolchain >= the MSRV in README works; CI-style runs use the
+# pinned version recorded in docs/ENVIRONMENT.md.
+[toolchain]
+# Verified in this environment (see docs/ENVIRONMENT.md).
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "default"

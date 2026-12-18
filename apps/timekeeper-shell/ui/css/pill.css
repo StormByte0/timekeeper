@@ -1,0 +1,81 @@
+/*
+ * Timekeeper pill — borderless, transparent, always-on-top mini window (~280×64).
+ * The body is transparent; the inner card is a rounded pill.
+ * Calm ink on white, muted gray secondary text, teal only as a gentle border pulse.
+ */
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; }
+
+body {
+  background: transparent;
+  overflow: hidden;
+  font: 12.5px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button { font: inherit; }
+:focus-visible { outline: 1px solid rgba(44, 122, 123, 0.6); outline-offset: 1px; }
+
+.pill-card {
+  height: 64px;
+  padding: 7px 12px;
+  background: #FFFFFF;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(31, 36, 48, 0.18);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  opacity: 0.9; /* default; overridden from settings.pill_opacity */
+  transition: border-color 0.8s ease, background-color 0.4s ease, opacity 0.3s ease;
+}
+
+/* gentle pre-check-in state: the border eases to teal, holds a few seconds, eases back */
+.pill-card.prewarn { border-color: #2C7A7B; }
+
+/* subdued while the block is waiting for you */
+.pill-card.waiting { background: #F4F1EC; }
+.pill-card.waiting .pill-title,
+.pill-card.waiting .pill-timer { color: #6B7280; }
+
+/* idle copy ("start your day", "no active block") is muted */
+.pill-card.idle .pill-title { color: #6B7280; }
+
+.pill-main { flex: 1; min-width: 0; }
+.pill-title {
+  font-size: 12px; color: #1F2430;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 1.15;
+}
+.pill-timer {
+  font-variant-numeric: tabular-nums;
+  font-size: 19px; font-weight: 600; color: #1F2430;
+  line-height: 1.1; min-height: 21px;
+}
+.pill-sub {
+  font-size: 10.5px; color: #6B7280; line-height: 1.1; min-height: 12px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.pill-actions { display: flex; flex-direction: column; gap: 4px; }
+.pill-btn {
+  appearance: none;
+  border: 1px solid #E7E2DA;
+  background: #F7F5F1;
+  color: #1F2430;
+  border-radius: 8px;
+  padding: 3px 10px;
+  font-size: 10.5px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.pill-btn:hover { background: #EFEAE3; }
+.pill-btn:active { background: #E7E2DA; }
+
+/* toasts (injected by tk.js) — keep them inside this tiny window */
+body .tk-toasts { bottom: auto; top: 4px; }
+body .tk-toast { font-size: 11px; padding: 5px 10px; max-width: 250px; }

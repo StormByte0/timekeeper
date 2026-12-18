@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="color-scheme" content="light">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timekeeper</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">Timekeeper</div>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button class="tab" id="tab-today" type="button" role="tab" aria-selected="true" aria-controls="panel-today">Today</button>
+    <button class="tab" id="tab-history" type="button" role="tab" aria-selected="false" aria-controls="panel-history" tabindex="-1">History</button>
+    <button class="tab" id="tab-settings" type="button" role="tab" aria-selected="false" aria-controls="panel-settings" tabindex="-1">Settings</button>
+  </nav>
+  <button class="quiet-toggle" id="quiet-toggle" type="button" data-act="quiet-toggle" aria-pressed="false" title="Fewer interruptions while it is on">
+    <span class="quiet-dot" aria-hidden="true"></span><span id="quiet-toggle-label">Quiet mode off</span>
+  </button>
+</header>
+
+<main class="content">
+
+  <!-- Today -->
+  <section id="panel-today" role="tabpanel" aria-labelledby="tab-today">
+
+    <div id="day-strip" class="card day-strip"></div>
+
+    <div id="triage-banner" class="banner" hidden></div>
+
+    <div id="recurring-card" class="card recurring-card" hidden></div>
+
+    <div id="block-card" class="card block-card" hidden></div>
+
+    <form id="new-block-form" class="card new-block-form" novalidate>
+      <h2 class="section-title">Start something</h2>
+      <div class="field">
+        <label for="nb-title">What are you working on?</label>
+        <input id="nb-title" type="text" maxlength="120" autocomplete="off" placeholder="e.g. draft the letter">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="nb-minutes">Planned minutes</label>
+          <input id="nb-minutes" type="number" min="1" step="1" value="25" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="nb-ping">Check-in every (minutes)</label>
+          <input id="nb-ping" type="number" min="1" step="1" inputmode="numeric" placeholder="25">
+          <p class="hint" id="nb-ping-hint"></p>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" id="nb-create">Create</button>
+        <span class="hint" id="nb-note" aria-live="polite"></span>
+      </div>
+    </form>
+
+    <section class="card" aria-labelledby="queue-title">
+      <h2 class="section-title" id="queue-title">What&#39;s queued</h2>
+      <ul id="queue-list" class="obl-list"></ul>
+    </section>
+
+    <details id="parked-details" class="card parked">
+      <summary>Overflow <span id="parked-count" class="muted"></span></summary>
+      <ul id="parked-list" class="obl-list"></ul>
+    </details>
+
+  </section>
+
+  <!-- History -->
+  <section id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+    <div class="card history-controls">
+      <label for="hist-type">Show</label>
+      <select id="hist-type"></select>
+      <button class="btn btn-sm" id="hist-refresh" type="button">Refresh</button>
+      <span class="muted" id="hist-count" aria-live="polite"></span>
+    </div>
+    <div class="card history-card">
+      <table class="history-table">
+        <thead>
+          <tr>
+            <th scope="col">When</th>
+            <th scope="col">Type</th>
+            <th scope="col">Entity</th>
+            <th scope="col">Details</th>
+          </tr>
+        </thead>
+        <tbody id="hist-body"></tbody>
+      </table>
+      <p class="muted history-empty" id="hist-empty" hidden>Nothing here yet.</p>
+    </div>
+  </section>
+
+  <!-- Settings -->
+  <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+    <div id="settings-groups"></div>
+
+    <div class="card" id="recurring-settings">
+      <h2 class="section-title">Recurring check</h2>
+      <p class="hint">A gentle periodic nudge — for example, &#8220;water&#8221;. It appears on Today until acknowledged.</p>
+      <div class="field-row">
+        <div class="field">
+          <label for="rc-enabled">Enabled</label>
+          <input id="rc-enabled" type="checkbox" role="switch">
+        </div>
+        <div class="field">
+          <label for="rc-label">Label</label>
+          <input id="rc-label" type="text" maxlength="60" autocomplete="off" placeholder="water">
+        </div>
+        <div class="field">
+          <label for="rc-minutes">Every (minutes)</label>
+          <input id="rc-minutes" type="number" min="1" max="1440" step="1" value="60" inputmode="numeric">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-primary btn-sm" type="button" data-act="save-recurring">Save</button>
+        <span class="ok-note" id="rc-ok" aria-live="polite" hidden></span>
+      </div>
+      <div class="form-error" id="rc-error" role="alert" hidden></div>
+    </div>
+  </section>
+
+</main>
+
+<!-- Triage modal -->
+<div class="overlay" id="triage-overlay" hidden>
+  <div class="modal" id="triage-modal" role="dialog" aria-modal="true" aria-labelledby="triage-title">
+    <h2 id="triage-title">Morning pass — decide what stays</h2>
+    <p class="modal-sub muted" id="triage-sub">Keep what matters today. Everything else can move along.</p>
+    <ul id="triage-rows" class="triage-rows"></ul>
+    <div class="modal-footer">
+      <span id="triage-progress" class="muted" aria-live="polite"></span>
+      <button class="btn btn-ghost" id="btn-defer-triage" type="button" data-act="defer-triage">Snooze for later</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/tk.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (sel) { return document.querySelector(sel); };
+  var $$ = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
+
+  /* History event types — the fixed backend list. */
+  var EVENT_TYPES = [
+    "DAY_STARTED", "DAY_ENDED",
+    "BLOCK_CREATED", "BLOCK_STARTED", "BLOCK_PAUSED", "BLOCK_RESUMED",
+    "BLOCK_POSTPONED", "BLOCK_COMPLETED", "BLOCK_DROPPED",
+    "PING_EMITTED", "PING_REEMITTED", "PING_RESPONDED", "PREWARN_EMITTED",
+    "OVERTIME_STARTED", "IDLE_DETECTED", "IDLE_RETURN_PROMPTED", "RETURN_PROMPT_ANSWERED",
+    "AUTO_PAUSED", "SYSTEM_SUSPENDED", "SYSTEM_RESUMED",
+    "OBLIGATION_CREATED", "OBLIGATION_SCHEDULED", "OBLIGATION_REVERTED", "OBLIGATION_SHRUNK",
+    "OBLIGATION_DROPPED", "OBLIGATION_PARKED", "OBLIGATION_PROMOTED", "OBLIGATION_SUPERSEDED",
+    "TRIAGE_DISPOSED", "TRIAGE_COMPLETED", "TRIAGE_DEFERRED", "TRIAGE_REOPENED",
+    "QUIET_MODE_CHANGED", "SETTINGS_CHANGED", "RECURRING_CHECK_DUE", "RECURRING_CHECK_ACKED"
+  ];
+
+  /* Browser-preview defaults; real values always come from snapshot.settings.
+     These mirror the engine's `Settings::default()` exactly (§3.5). */
+  var DEFAULT_SETTINGS = {
+    max_floating: 5,
+    default_ping_interval: 1500,
+    default_snooze_seconds: 300,
+    default_prewarn: 120,
+    idle_threshold: 300,
+    idle_autopause: 900,
+    return_prompt_timeout_seconds: 300,
+    shrink_target: 600,
+    min_chunk: 60,
+    reentry_grace_seconds: 60,
+    heartbeat_interval_seconds: 15,
+    triage_defer_reminder_seconds: 1800,
+    quiet_mode: false,
+    pill_opacity: 0.9,
+    ping_sound: "default",
+    tray_behavior: "always",
+    hotkey_dispatch: ["Ctrl+Shift+Alt+1", "Ctrl+Shift+Alt+2", "Ctrl+Shift+Alt+3", "Ctrl+Shift+Alt+4", "Ctrl+Shift+Alt+5"],
+    hotkey_focus: "Ctrl+Shift+Alt+Space",
+    hotkey_pill_toggle: "Ctrl+Shift+Alt+P"
+  };
+
+  /* Bounds mirror the engine's clamps exactly (settings.rs `set_key`):
+     a value the UI accepts but the engine rejects would surface as a raw
+     SET_SETTING error, so the ranges must not drift. */
+  var SETTINGS_SCHEMA = [
+    { group: "Blocks & check-ins", key: "max_floating", label: "Queued items at once", type: "number", min: 1, max: 10, hint: "1–10 items" },
+    { group: "Blocks & check-ins", key: "default_ping_interval", label: "Check-in interval", type: "number", min: 300, max: 7200, hint: "seconds — 1500 means every 25 minutes" },
+    { group: "Blocks & check-ins", key: "default_prewarn", label: "Heads-up before a check-in", type: "number", min: 0, max: 600, hint: "seconds" },
+    { group: "Blocks & check-ins", key: "default_snooze_seconds", label: "Snooze length", type: "number", min: 60, max: 1800, hint: "seconds — 300 means 5 minutes" },
+    { group: "Blocks & check-ins", key: "shrink_target", label: "Shrink target", type: "number", min: 60, max: 3600, hint: "seconds — 600 means 10 minutes" },
+    { group: "Blocks & check-ins", key: "min_chunk", label: "Smallest chunk worth keeping", type: "number", min: 30, max: 600, hint: "seconds — under this, postponing lets the remainder go" },
+    { group: "Stepping away", key: "idle_threshold", label: "Idle after", type: "number", min: 60, max: 3600, hint: "seconds of stillness" },
+    { group: "Stepping away", key: "idle_autopause", label: "Auto-pause after", type: "number", min: 120, max: 7200, hint: "seconds idle — must stay above the idle threshold" },
+    { group: "Stepping away", key: "return_prompt_timeout_seconds", label: "Return prompt waits", type: "number", min: 60, max: 1800, hint: "seconds" },
+    { group: "Stepping away", key: "reentry_grace_seconds", label: "Re-entry grace", type: "number", min: 0, max: 300, hint: "seconds" },
+    { group: "Rhythm", key: "heartbeat_interval_seconds", label: "Heartbeat", type: "number", min: 5, max: 30, hint: "seconds between internal ticks" },
+    { group: "Rhythm", key: "triage_defer_reminder_seconds", label: "Snoozed triage drifts back after", type: "number", min: 300, max: 7200, hint: "seconds" },
+    { group: "Interruptions", key: "quiet_mode", label: "Quiet mode", type: "toggle", hint: "fewer prompts while it is on" },
+    { group: "Interruptions", key: "ping_sound", label: "Check-in sound", type: "select", options: ["default", "none"] },
+    { group: "Interruptions", key: "tray_behavior", label: "Tray", type: "select", options: ["always", "on-demand"] },
+    { group: "Interruptions", key: "pill_opacity", label: "Pill opacity", type: "range", min: 0.2, max: 1, step: 0.05, hint: "0.2 – 1.0" },
+    { group: "Hotkeys", key: "hotkey_dispatch", label: "Quick intents", type: "hotkey-array", hint: "five chords, in order: Still on it, Snooze, Pause, Postpone, Done" },
+    { group: "Hotkeys", key: "hotkey_focus", label: "Focus check-in surface", type: "hotkey", hint: "chord like Ctrl+Shift+Alt+Space" },
+    { group: "Hotkeys", key: "hotkey_pill_toggle", label: "Toggle the pill", type: "hotkey", hint: "chord like Ctrl+Shift+Alt+P" }
+  ];
+
+  var TAB_ORDER = ["today", "history", "settings"];
+
+  /* Neutral state words — things that move on are simply "moved". */
+  var STATE_WORDS = {
+    PENDING: "ready",
+    ACTIVE: "focusing",
+    PAUSED: "paused",
+    PENDING_REENTRY: "waiting for you",
+    COMPLETED: "done",
+    POSTPONED: "moved",
+    DROPPED: "moved"
+  };
+
+  var snap = null;
+  var timer = new TK.Timer();
+  var activeTab = "today";
+  var triageOpen = false;
+  var disposedTriage = {};
+  var settingsDirty = false;
+  var settingsBaseline = null;
+  var refreshTimer = null;
+  var historyTimer = null;
+  var mainOpened = false;
+  var everRendered = false;
+  var dayAnchorSeconds = 0;
+  var dayAnchorTime = performance.now();
+
+  function settingsMerged() {
+    return Object.assign({}, DEFAULT_SETTINGS, (snap && snap.settings) || {});
+  }
+
+  function remSeconds(o) {
+    if (o.remaining_seconds !== null && o.remaining_seconds !== undefined) return o.remaining_seconds;
+    if (typeof o.remaining_minutes === "number") return o.remaining_minutes * 60;
+    return 0;
+  }
+
+  function pickBlockId(ack) {
+    if (ack === null || ack === undefined) return null;
+    if (typeof ack === "string" || typeof ack === "number") return ack;
+    if (ack.block_id !== undefined) return ack.block_id;
+    if (ack.id !== undefined) return ack.id;
+    if (ack.block && ack.block.id !== undefined) return ack.block.id;
+    return null;
+  }
+
+  /* ---------------- refresh & render ---------------- */
+
+  function scheduleRefresh() {
+    if (refreshTimer) return;
+    refreshTimer = setTimeout(function () {
+      refreshTimer = null;
+      refresh();
+    }, 120);
+  }
+
+  function refresh() {
+    return TK.snapshot().then(function (s) {
+      if (s) {
+        snap = s;
+        renderAll();
+      } else if (!everRendered) {
+        renderAll(); /* plain-browser preview renders an empty, calm state */
+      }
+    });
+  }
+
+  function renderAll() {
+    everRendered = true;
+    renderDayStrip();
+    renderTriageBanner();
+    renderRecurring();
+    renderBlockCard();
+    renderQueue();
+    renderParked();
+    renderQuiet();
+    updatePingHint();
+    if (triageOpen) renderTriageRows();
+    if (activeTab === "settings" && !settingsDirty) populateSettings();
+    if (activeTab === "history") scheduleHistoryLoad();
+  }
+
+  function renderDayStrip() {
+    var el = $("#day-strip");
+    var day = snap && snap.day;
+    if (!day) {
+      el.innerHTML =
+        '<div class="day-empty">' +
+        '<p class="day-title">Start your day</p>' +
+        '<button class="btn btn-primary btn-lg" data-act="wake">Wake</button>' +
+        "</div>";
+      return;
+    }
+    dayAnchorSeconds = Number(day.day_elapsed_seconds) || 0;
+    dayAnchorTime = performance.now();
+    el.innerHTML =
+      '<div class="day-open">' +
+      '<span class="day-elapsed" id="day-elapsed">day so far ' + TK.formatHuman(dayAnchorSeconds) + "</span>" +
+      '<button class="btn btn-ghost btn-sm" data-act="sleep">Sleep</button>' +
+      "</div>";
+  }
+
+  function renderTriageBanner() {
+    var banner = $("#triage-banner");
+    var day = snap && snap.day;
+    if (!day) {
+      banner.hidden = true;
+      return;
+    }
+    var b = snap && snap.block;
+    var active = !!(b && b.state === "ACTIVE");
+    if (day.triage_required) {
+      banner.hidden = false;
+      banner.innerHTML =
+        '<span class="banner-dot"' + (active ? "" : " hidden") + ' aria-hidden="true"></span>' +
+        '<span class="banner-text">Morning pass — decide what stays</span>' +
+        (day.triage_deferred
+          ? '<span class="banner-sub muted">Snoozed for now — it will drift back around.</span>'
+          : "") +
+        '<button class="btn btn-primary btn-sm" data-act="open-triage">Open triage</button>';
+    } else if (day.triage_deferred) {
+      banner.hidden = false;
+      banner.innerHTML =
+        '<span class="banner-text muted">Triage snoozed — it will drift back around.</span>';
+    } else {
+      banner.hidden = true;
+    }
+  }
+
+  function renderRecurring() {
+    var card = $("#recurring-card");
+    var rc = snap && snap.recurring_check;
+    if (rc && rc.notice_pending) {
+      var label = rc.label || "Check-in";
+      card.hidden = false;
+      card.setAttribute("aria-label", label + " — acknowledge");
+      card.innerHTML =
+        '<p class="recurring-line">' + TK.esc(label) +
+        ' <span class="recurring-sub muted">— a gentle nudge</span></p>' +
+        '<button class="btn btn-sm" data-act="ack-recurring">Acknowledge</button>';
+    } else {
+      card.hidden = true;
+    }
+  }
+
+  function renderBlockCard() {
+    var card = $("#block-card");
+    var b = snap && snap.block;
+    if (!b) {
+      card.hidden = true;
+      card.innerHTML = "";
+      timer.reset();
+      return;
+    }
+    card.hidden = false;
+
+    var actions = "";
+    if (b.state === "PENDING") {
+      actions = '<button class="btn btn-primary" data-act="start-block" data-id="' + TK.esc(b.id) + '">Start</button>';
+    } else if (b.state === "ACTIVE") {
+      actions =
+        '<button class="btn" data-act="pause">Pause</button>' +
+        '<button class="btn" data-act="postpone">Postpone</button>' +
+        '<button class="btn" data-act="complete">Done</button>';
+    } else if (b.state === "PAUSED") {
+      actions =
+        '<button class="btn btn-primary" data-act="resume">Resume</button>' +
+        '<button class="btn" data-act="postpone">Postpone</button>' +
+        '<button class="btn" data-act="complete">Done</button>';
+    } else if (b.state === "PENDING_REENTRY") {
+      actions = '<button class="btn" data-act="postpone">Postpone</button>';
+    }
+
+    var hasPostpone = actions.indexOf("postpone") !== -1;
+    var minChunk = Number(settingsMerged().min_chunk) || 0;
+    var showHint =
+      hasPostpone &&
+      b.remaining_seconds !== null && b.remaining_seconds !== undefined &&
+      minChunk > 0 && b.remaining_seconds < minChunk;
+    var planned = Number(b.planned_seconds) || 0;
+
+    card.innerHTML =
+      '<div class="block-head">' +
+      '<h2 class="block-title">' + TK.esc(b.title) + "</h2>" +
+      '<span class="badge">' + TK.esc(STATE_WORDS[b.state] || b.state || "") + "</span>" +
+      "</div>" +
+      '<div class="block-timer-line">' +
+      '<span class="timer-big" id="block-timer">' + TK.formatDur(b.elapsed_live) + "</span>" +
+      (planned > 0 ? '<span class="timer-sub" id="block-remaining">/ ' + TK.formatDur(planned) + "</span>" : "") +
+      '<span class="timer-plus" id="block-plus" hidden>+</span>' +
+      "</div>" +
+      '<p class="next-ping" id="next-ping"></p>' +
+      (actions ? '<div class="block-actions">' + actions + "</div>" : "") +
+      (showHint ? '<p class="hint postpone-hint">Postponing now will drop the remainder</p>' : "");
+
+    timer.update(b);
+    tick();
+  }
+
+  /* Preserve in-progress values of the inline shrink inputs across re-renders. */
+  function captureInputs(root) {
+    if (!root) return null;
+    var values = {};
+    var focusKey = null;
+    var active = document.activeElement;
+    if (active && root.contains(active) && active.classList.contains("shrink-min")) {
+      focusKey = active.getAttribute("data-oi");
+    }
+    root.querySelectorAll("input[data-oi]").forEach(function (inp) {
+      values[inp.getAttribute("data-oi")] = inp.value;
+    });
+    return { values: values, focusKey: focusKey };
+  }
+
+  function restoreInputs(root, cap) {
+    if (!root || !cap) return;
+    root.querySelectorAll("input[data-oi]").forEach(function (inp) {
+      var k = inp.getAttribute("data-oi");
+      if (Object.prototype.hasOwnProperty.call(cap.values, k)) inp.value = cap.values[k];
+      if (k === cap.focusKey) {
+        inp.focus();
+        try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { /* number inputs */ }
+      }
+    });
+  }
+
+  function renderQueue() {
+    var ul = $("#queue-list");
+    var list = (snap && snap.floating) || [];
+    var cap = captureInputs(ul);
+    if (!list.length) {
+      ul.innerHTML = '<li class="obl-empty muted">Nothing queued right now.</li>';
+      return;
+    }
+    var st = settingsMerged();
+    var shrinkDefault = Math.max(1, Math.round((Number(st.shrink_target) || 600) / 60));
+    ul.innerHTML = list.map(function (o) {
+      var nudge = o.repetition_flag
+        ? '<div class="obl-nudge">Moved a few times — ' +
+          '<button class="btn-soft" data-act="nudge-shrink" data-id="' + TK.esc(o.id) + '">Shrink to 10m</button>' +
+          '<button class="btn-soft" data-act="let-go" data-id="' + TK.esc(o.id) + '">Let it go</button></div>'
+        : "";
+      return (
+        '<li class="obl-row" data-ob-id="' + TK.esc(o.id) + '">' +
+        '<div class="obl-main"><span class="obl-title">' + TK.esc(o.title) + "</span>" +
+        '<span class="obl-remaining">' + TK.formatHuman(remSeconds(o)) + "</span></div>" +
+        nudge +
+        '<div class="obl-actions">' +
+        '<button class="btn btn-sm" data-act="schedule" data-id="' + TK.esc(o.id) + '">Schedule</button>' +
+        '<span class="shrink-inline">' +
+        '<input type="number" class="shrink-min" min="1" step="1" value="' + shrinkDefault + '" data-oi="shrink-' + TK.esc(o.id) + '" aria-label="Shrink ' + TK.esc(o.title) + ' to this many minutes">' +
+        '<button class="btn btn-sm" data-act="shrink" data-id="' + TK.esc(o.id) + '">Shrink</button>' +
+        "</span>" +
+        '<button class="btn btn-ghost btn-sm" data-act="drop" data-id="' + TK.esc(o.id) + '">Drop</button>' +
+        "</div></li>"
+      );
+    }).join("");
+    restoreInputs(ul, cap);
+  }
+
+  function renderParked() {
+    var ul = $("#parked-list");
+    var list = (snap && snap.parked) || [];
+    $("#parked-count").textContent = list.length ? "(" + list.length + ")" : "";
+    ul.innerHTML = list.length
+      ? list.map(function (o) {
+          return (
+            '<li class="obl-row" data-ob-id="' + TK.esc(o.id) + '">' +
+            '<div class="obl-main"><span class="obl-title">' + TK.esc(o.title) + "</span>" +
+            '<span class="obl-remaining">' + TK.formatHuman(remSeconds(o)) + "</span></div>" +
+            '<div class="obl-actions"><button class="btn btn-sm" data-act="promote" data-id="' + TK.esc(o.id) + '">Promote</button></div>' +
+            "</li>"
+          );
+        }).join("")
+      : '<li class="obl-empty muted">Overflow is empty.</li>';
+  }
+
+  function renderQuiet() {
+    var q = !!(snap && snap.quiet_mode);
+    $("#quiet-toggle").setAttribute("aria-pressed", q ? "true" : "false");
+    $("#quiet-toggle-label").textContent = q ? "Quiet mode on" : "Quiet mode off";
+  }
+
+  function updatePingHint() {
+    var st = settingsMerged();
+    var defMin = Math.max(1, Math.round((Number(st.default_ping_interval) || 1500) / 60));
+    $("#nb-ping").placeholder = String(defMin);
+    $("#nb-ping-hint").textContent =
+      "Optional — leave blank to use your default of " + defMin +
+      " minutes. Anything outside 1–120 minutes is gently adjusted.";
+  }
+
+  /* ---------------- 250ms ticker (interpolated, never wall-clock) ---------------- */
+
+  function tick() {
+    var de = $("#day-elapsed");
+    if (de && snap && snap.day) {
+      de.textContent =
+        "day so far " + TK.formatHuman(dayAnchorSeconds + (performance.now() - dayAnchorTime) / 1000);
+    }
+    var b = snap && snap.block;
+    var t = $("#block-timer");
+    if (!b || !t) return;
+    t.textContent = TK.formatDur(timer.elapsed());
+    var plus = $("#block-plus");
+    if (plus) plus.hidden = !timer.overtime();
+    var np = $("#next-ping");
+    if (np) {
+      if (b.ping_outstanding) {
+        np.textContent = "check-in waiting for you";
+      } else {
+        var p = timer.nextPingIn();
+        np.textContent =
+          b.state === "ACTIVE" && p !== null
+            ? p < 60
+              ? "next check-in in under a minute"
+              : "next check-in in " + TK.formatHuman(Math.floor(p))
+            : "";
+      }
+    }
+  }
+
+  /* ---------------- triage modal ---------------- */
+
+  function triageCandidates() {
+    var s = snap || {};
+    var rows = [];
+    (s.floating || []).forEach(function (o) { rows.push({ o: o, parked: false }); });
+    (s.parked || []).forEach(function (o) { rows.push({ o: o, parked: true }); });
+    return rows.filter(function (r) { return !Object.prototype.hasOwnProperty.call(disposedTriage, r.o.id); });
+  }
+
+  function openTriage() {
+    if (triageOpen) return;
+    triageOpen = true;
+    disposedTriage = {};
+    renderTriageRows();
+    $("#triage-overlay").hidden = false;
+    var first = $("#triage-rows button");
+    if (first) first.focus();
+  }
+
+  function closeTriage() {
+    triageOpen = false;
+    $("#triage-overlay").hidden = true;
+  }
+
+  function renderTriageRows() {
+    if (!triageOpen) return;
+    var rows = triageCandidates();
+    var ul = $("#triage-rows");
+    ul.innerHTML = rows.map(function (r) {
+      var o = r.o;
+      return (
+        '<li class="triage-row" data-ob-id="' + TK.esc(o.id) + '">' +
+        '<div class="triage-info"><span class="triage-title">' + TK.esc(o.title) + "</span>" +
+        '<span class="muted">' + TK.formatHuman(remSeconds(o)) + (r.parked ? " · overflow" : "") + "</span></div>" +
+        '<div class="triage-actions">' +
+        '<button class="btn btn-sm" data-act="triage-dispose" data-id="' + TK.esc(o.id) + '" data-action="keep">Keep</button>' +
+        '<button class="btn btn-sm" data-act="triage-dispose" data-id="' + TK.esc(o.id) + '" data-action="shrink" data-seconds="600">Shrink</button>' +
+        '<button class="btn btn-sm" data-act="triage-dispose" data-id="' + TK.esc(o.id) + '" data-action="drop">Drop</button>' +
+        (r.parked
+          ? '<button class="btn btn-sm" data-act="triage-dispose" data-id="' + TK.esc(o.id) + '" data-action="promote">Promote</button>'
+          : "") +
+        "</div></li>"
+      );
+    }).join("");
+    $("#triage-progress").textContent =
+      rows.length === 0 ? "" : rows.length === 1 ? "1 left to decide" : rows.length + " left to decide";
+    var deferBtn = $("#btn-defer-triage");
+    var deferred = !!(snap && snap.day && snap.day.triage_deferred);
+    deferBtn.disabled = deferred;
+    deferBtn.title = deferred
+      ? "Already snoozed once today — it will come back around."
+      : "";
+    if (rows.length === 0) closeTriage(); /* all dispositioned: closes by itself */
+  }
+
+  /* ---------------- events ---------------- */
+
+  function handleBlockPayload(p) {
+    var blk = null;
+    if (p && typeof p === "object") {
+      blk = (p.elapsed_live !== undefined || p.state !== undefined) ? p : (p.block || null);
+    }
+    if (blk) {
+      if (snap && snap.block) {
+        var merged = Object.assign({}, snap.block);
+        Object.keys(blk).forEach(function (k) {
+          if (blk[k] !== undefined) merged[k] = blk[k];
+        });
+        if (merged.state !== snap.block.state) scheduleRefresh();
+        snap.block = merged;
+        timer.update(merged);
+      } else {
+        timer.update(blk);
+        scheduleRefresh();
+      }
+    } else {
+      scheduleRefresh();
+    }
+  }
+
+  TK.onEvent("*", function (payload, ts, name) {
+    if (name === "BLOCK_UPDATED") {
+      handleBlockPayload(payload); /* smooth timer without re-querying */
+      return;
+    }
+    if (
+      name === "STATE_SNAPSHOT" &&
+      payload && typeof payload === "object" &&
+      "day" in payload && "block" in payload
+    ) {
+      snap = payload;
+      renderAll();
+      return;
+    }
+    scheduleRefresh();
+  });
+
+  function onTriageSignal() {
+    var b = snap && snap.block;
+    if (b && b.state === "ACTIVE") {
+      scheduleRefresh(); /* a block is active: only badge the banner */
+      return;
+    }
+    openTriage();
+  }
+  TK.onEvent("TRIAGE_REQUIRED", onTriageSignal);
+  TK.onEvent("TRIAGE_REOPENED", onTriageSignal);
+  TK.onBlockTick(handleBlockPayload);
+
+  /* ---------------- tabs ---------------- */
+
+  function activateTab(name) {
+    activeTab = name;
+    TAB_ORDER.forEach(function (n) {
+      var btn = $("#tab-" + n);
+      var panel = $("#panel-" + n);
+      var on = n === name;
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+      btn.tabIndex = on ? 0 : -1;
+      panel.hidden = !on;
+    });
+    if (name === "history") loadHistory();
+    if (name === "settings" && !settingsDirty) populateSettings();
+  }
+
+  TAB_ORDER.forEach(function (n) {
+    $("#tab-" + n).addEventListener("click", function () { activateTab(n); });
+  });
+
+  $(".tabs").addEventListener("keydown", function (e) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    var cur = TAB_ORDER.indexOf(activeTab);
+    var step = e.key === "ArrowRight" ? 1 : TAB_ORDER.length - 1;
+    var nxt = TAB_ORDER[(cur + step) % TAB_ORDER.length];
+    activateTab(nxt);
+    $("#tab-" + nxt).focus();
+  });
+
+  /* ---------------- click delegation (every button → exact intent name) ---------------- */
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest ? e.target.closest("[data-act]") : null;
+    if (!btn) return;
+    var act = btn.getAttribute("data-act");
+    var id = btn.getAttribute("data-id");
+    var done = function (r) { if (r && r.ok) scheduleRefresh(); };
+
+    switch (act) {
+      case "wake": TK.dispatch("WAKE", {}).then(done); break;
+      case "sleep": TK.dispatch("SLEEP", {}).then(done); break;
+      case "start-block": TK.dispatch("START_BLOCK", { block_id: id }).then(done); break;
+      case "pause": TK.dispatch("PAUSE", {}).then(done); break;
+      case "resume": TK.dispatch("RESUME", {}).then(done); break;
+      case "complete": TK.dispatch("COMPLETE", {}).then(done); break;
+      case "postpone": TK.dispatch("POSTPONE", {}).then(done); break;
+      case "schedule": TK.dispatch("SCHEDULE_OBLIGATION", { obligation_id: id }).then(done); break;
+      case "nudge-shrink": TK.dispatch("SHRINK_OBLIGATION", { obligation_id: id, seconds: 600 }).then(done); break;
+      case "let-go":
+      case "drop": TK.dispatch("DROP_OBLIGATION", { obligation_id: id }).then(done); break;
+      case "promote": TK.dispatch("PROMOTE_OBLIGATION", { obligation_id: id }).then(done); break;
+      case "ack-recurring": TK.dispatch("ACK_RECURRING_CHECK", {}).then(done); break;
+      case "open-triage": openTriage(); break;
+      case "defer-triage":
+        TK.dispatch("DEFER_TRIAGE", {}).then(function (r) {
+          if (r.ok) { closeTriage(); scheduleRefresh(); }
+        });
+        break;
+      case "shrink": {
+        var row = btn.closest("[data-ob-id]");
+        var input = row ? row.querySelector(".shrink-min") : null;
+        var minutes = input ? Number(input.value) : NaN;
+        if (!isFinite(minutes) || minutes < 1) {
+          minutes = Math.max(1, Math.round((Number(settingsMerged().shrink_target) || 600) / 60));
+        }
+        TK.dispatch("SHRINK_OBLIGATION", {
+          obligation_id: id,
+          seconds: Math.round(minutes) * 60
+        }).then(done);
+        break;
+      }
+      case "triage-dispose": {
+        var action = btn.getAttribute("data-action");
+        var payload = { obligation_id: id, action: action };
+        if (action === "shrink") payload.seconds = Number(btn.getAttribute("data-seconds")) || 600;
+        TK.dispatch("TRIAGE_DISPOSE", payload).then(function (r) {
+          if (r.ok) {
+            disposedTriage[id] = true;
+            renderTriageRows();
+            scheduleRefresh();
+          }
+        });
+        break;
+      }
+      case "quiet-toggle":
+        TK.dispatch("SET_QUIET_MODE", { enabled: !(snap && snap.quiet_mode) }).then(done);
+        break;
+      case "save-group": saveGroup(btn.getAttribute("data-group"), btn); break;
+      case "save-recurring": saveRecurring(); break;
+    }
+  });
+
+  /* ---------------- new block form ---------------- */
+
+  $("#new-block-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var note = $("#nb-note");
+    note.textContent = "";
+    var title = $("#nb-title").value.trim();
+    var minutes = Number($("#nb-minutes").value);
+    if (!title) {
+      note.textContent = "Give it a name first — anything works.";
+      $("#nb-title").focus();
+      return;
+    }
+    if (!isFinite(minutes) || minutes < 1) {
+      note.textContent = "Planned minutes: at least 1, please.";
+      $("#nb-minutes").focus();
+      return;
+    }
+
+    var pingRaw = String($("#nb-ping").value || "").trim();
+    var defaultPingSec = Number(settingsMerged().default_ping_interval) || 1500;
+    var customPing = null;
+    if (pingRaw !== "") {
+      var pm = Number(pingRaw);
+      if (isFinite(pm) && pm > 0) {
+        var sec = Math.min(7200, Math.max(60, Math.round(pm * 60)));
+        if (sec !== defaultPingSec) customPing = sec;
+      }
+    }
+
+    var proceed = function () {
+      TK.dispatch("CREATE_BLOCK", {
+        title: title,
+        planned_seconds: Math.round(minutes) * 60
+      }).then(function (r) {
+        if (!r.ok) return;
+        var id = pickBlockId(r.ack);
+        $("#nb-title").value = "";
+        $("#nb-ping").value = "";
+        if (id !== null && id !== undefined && id !== "") {
+          TK.dispatch("START_BLOCK", { block_id: id }).then(function (r2) {
+            note.textContent = r2.ok ? "On it." : "Created — press Start when you are ready.";
+            scheduleRefresh();
+          });
+        } else {
+          note.textContent = "Created — press Start when you are ready.";
+          scheduleRefresh();
+        }
+        setTimeout(function () { note.textContent = ""; }, 4000);
+      });
+    };
+
+    if (customPing !== null) {
+      /* CREATE_BLOCK takes ping/prewarn from defaults, so a custom interval
+         is applied to the default setting first (contract stays untouched). */
+      TK.dispatch("SET_SETTING", { key: "default_ping_interval", value: customPing }).then(function (rs) {
+        if (rs.ok) proceed();
+      });
+    } else {
+      proceed();
+    }
+  });
+
+  /* ---------------- history ---------------- */
+
+  function buildHistoryOptions() {
+    var sel = $("#hist-type");
+    sel.innerHTML =
+      '<option value="">All types</option>' +
+      EVENT_TYPES.map(function (t) {
+        return '<option value="' + TK.esc(t) + '">' + TK.esc(t) + "</option>";
+      }).join("");
+  }
+
+  function payloadSummary(p) {
+    var s;
+    try { s = JSON.stringify(p); } catch (e) { s = String(p); }
+    if (s === undefined || s === null) s = "";
+    if (s.length > 80) s = s.slice(0, 80) + "…";
+    return s;
+  }
+
+  function scheduleHistoryLoad() {
+    if (historyTimer) clearTimeout(historyTimer);
+    historyTimer = setTimeout(function () {
+      historyTimer = null;
+      loadHistory();
+    }, 900);
+  }
+
+  function loadHistory() {
+    var sel = $("#hist-type");
+    var eventType = sel.value || null;
+    TK.invoke("get_history", { query: { event_type: eventType, limit: 200, offset: 0 } }).then(function (res) {
+      var rows = res && Array.isArray(res.rows) ? res.rows : [];
+      var total = res && typeof res.total === "number" ? res.total : rows.length;
+      $("#hist-count").textContent = rows.length ? "Showing " + rows.length + " of " + total : "";
+      $("#hist-body").innerHTML = rows.map(function (r) {
+        var entity = r.entity_id === null || r.entity_id === undefined ? "" : String(r.entity_id);
+        return (
+          "<tr>" +
+          "<td>" + TK.esc(TK.humanDate(r.ts)) + "</td>" +
+          "<td>" + TK.esc(r.type || "") + "</td>" +
+          "<td>" + TK.esc(entity) + "</td>" +
+          '<td class="payload-cell">' + TK.esc(payloadSummary(r.payload)) + "</td>" +
+          "</tr>"
+        );
+      }).join("");
+      $("#hist-empty").hidden = rows.length > 0;
+    });
+  }
+
+  $("#hist-type").addEventListener("change", function () { loadHistory(); });
+  $("#hist-refresh").addEventListener("click", function () { loadHistory(); });
+
+  /* ---------------- settings ---------------- */
+
+  function fieldHtml(f, index) {
+    var id = "set-" + f.key + (index !== undefined ? "-" + index : "");
+    var label = '<label class="setting-label" for="' + id + '">' + TK.esc(f.label) + "</label>";
+    var control = "";
+    if (f.type === "toggle") {
+      control = '<input type="checkbox" id="' + id + '" data-setting="' + TK.esc(f.key) + '" role="switch">';
+    } else if (f.type === "number") {
+      control =
+        '<input type="number" id="' + id + '" data-setting="' + TK.esc(f.key) +
+        '" min="' + f.min + '" max="' + f.max + '" step="1" inputmode="numeric">';
+    } else if (f.type === "range") {
+      control =
+        '<input type="range" id="' + id + '" data-setting="' + TK.esc(f.key) +
+        '" min="' + f.min + '" max="' + f.max + '" step="' + f.step + '">' +
+        ' <output class="range-out" for="' + id + '"></output>';
+    } else if (f.type === "select") {
+      control =
+        '<select id="' + id + '" data-setting="' + TK.esc(f.key) + '">' +
+        f.options.map(function (o) {
+          return '<option value="' + TK.esc(o) + '">' + TK.esc(o) + "</option>";
+        }).join("") +
+        "</select>";
+    } else if (f.type === "hotkey") {
+      control =
+        '<input type="text" id="' + id + '" class="hotkey-input" data-setting="' + TK.esc(f.key) +
+        '" maxlength="48" autocomplete="off" spellcheck="false">';
+    }
+    var hint = f.hint ? '<span class="setting-hint">' + TK.esc(f.hint) + "</span>" : "";
+    return (
+      '<div class="setting-field">' + label +
+      '<div class="setting-input">' + control + hint + "</div></div>"
+    );
+  }
+
+  function hotkeyArrayField(f) {
+    var inputs = [];
+    for (var i = 0; i < 5; i++) {
+      inputs.push(
+        '<input type="text" class="hotkey-input" data-setting="' + TK.esc(f.key) + '" data-index="' + i +
+        '" maxlength="48" autocomplete="off" spellcheck="false" aria-label="' + TK.esc(f.label) + " key " + (i + 1) + '">'
+      );
+    }
+    return (
+      '<div class="setting-field">' +
+      '<span class="setting-label" id="lbl-' + TK.esc(f.key) + '">' + TK.esc(f.label) + "</span>" +
+      '<div class="setting-input">' +
+      '<div class="hotkey-inputs" role="group" aria-labelledby="lbl-' + TK.esc(f.key) + '">' + inputs.join("") + "</div>" +
+      (f.hint ? '<span class="setting-hint">' + TK.esc(f.hint) + "</span>" : "") +
+      "</div></div>"
+    );
+  }
+
+  function buildSettingsForm() {
+    var groups = [];
+    var byGroup = {};
+    SETTINGS_SCHEMA.forEach(function (f) {
+      if (!byGroup[f.group]) { byGroup[f.group] = []; groups.push(f.group); }
+      byGroup[f.group].push(f);
+    });
+    var host = $("#settings-groups");
+    host.innerHTML = groups
+      .map(function (g) {
+        var fields = "";
+        byGroup[g].forEach(function (f) {
+          fields += f.type === "hotkey-array" ? hotkeyArrayField(f) : fieldHtml(f);
+        });
+        return (
+          '<fieldset class="settings-group">' +
+          "<legend>" + TK.esc(g) + "</legend>" +
+          fields +
+          (g === "Hotkeys"
+            ? '<p class="hotkey-note">Chords use Ctrl+Shift+Alt (Cmd+Shift+Alt on macOS)</p>'
+            : "") +
+          '<div class="group-footer">' +
+          '<button type="button" class="btn btn-primary btn-sm" data-act="save-group" data-group="' + TK.esc(g) + '">Save</button>' +
+          '<span class="ok-note" aria-live="polite" hidden></span>' +
+          "</div>" +
+          '<div class="form-error" role="alert" hidden></div>' +
+          "</fieldset>"
+        );
+      })
+      .join("");
+    host.querySelectorAll('input[type="range"]').forEach(function (r) {
+      r.addEventListener("input", function () {
+        var out = r.parentElement.querySelector(".range-out");
+        if (out) out.textContent = r.value;
+      });
+    });
+  }
+
+  function populateRecurringSettings() {
+    var rc = snap && snap.recurring_check;
+    $("#rc-enabled").checked = !!(rc && rc.enabled);
+    $("#rc-label").value = (rc && rc.label) || "";
+    $("#rc-minutes").value =
+      rc && rc.interval_seconds ? Math.max(1, Math.round(rc.interval_seconds / 60)) : 60;
+  }
+
+  function populateSettings() {
+    var s = settingsMerged();
+    settingsBaseline = JSON.parse(JSON.stringify(s));
+    $$("[data-setting]").forEach(function (el) {
+      var key = el.getAttribute("data-setting");
+      var idxAttr = el.getAttribute("data-index");
+      if (el.type === "checkbox") {
+        el.checked = !!s[key];
+      } else if (idxAttr !== null) {
+        var arr = Array.isArray(s[key]) ? s[key] : [];
+        el.value = arr[Number(idxAttr)] !== undefined ? arr[Number(idxAttr)] : "";
+      } else {
+        el.value = s[key] === null || s[key] === undefined ? "" : String(s[key]);
+      }
+      if (el.type === "range") {
+        var out = el.parentElement.querySelector(".range-out");
+        if (out) out.textContent = el.value;
+      }
+    });
+    populateRecurringSettings();
+    settingsDirty = false;
+  }
+
+  function showOk(el, text) {
+    if (!el) return;
+    el.textContent = text;
+    el.hidden = false;
+    setTimeout(function () { el.hidden = true; }, 2500);
+  }
+
+  function saveGroup(groupName, btn) {
+    var groupEl = btn.closest(".settings-group");
+    var errEl = groupEl.querySelector(".form-error");
+    var okEl = groupEl.querySelector(".ok-note");
+    errEl.hidden = true;
+    okEl.hidden = true;
+
+    var fields = SETTINGS_SCHEMA.filter(function (f) { return f.group === groupName; });
+    var base = settingsBaseline || settingsMerged();
+    var changes = [];
+
+    for (var i = 0; i < fields.length; i++) {
+      var f = fields[i];
+      var els = $$('[data-setting="' + f.key + '"]');
+      if (!els.length) continue;
+      var cur;
+      if (f.type === "toggle") {
+        cur = els[0].checked;
+      } else if (f.type === "number" || f.type === "range") {
+        if (els[0].value === "" || isNaN(Number(els[0].value))) {
+          errEl.textContent = "Please enter whole numbers for the numeric fields.";
+          errEl.hidden = false;
+          els[0].focus();
+          return;
+        }
+        cur = Number(els[0].value);
+      } else if (f.type === "select") {
+        cur = els[0].value;
+      } else if (f.type === "hotkey-array") {
+        cur = els.map(function (el) { return el.value.trim(); });
+        while (cur.length < 5) cur.push("");
+      } else {
+        cur = els[0].value.trim();
+      }
+      var b = base[f.key];
+      var changed =
+        f.type === "hotkey-array"
+          ? JSON.stringify(cur) !== JSON.stringify(Array.isArray(b) ? b : [])
+          : String(cur) !== String(b);
+      if (changed) changes.push({ key: f.key, value: cur });
+    }
+
+    if (!changes.length) {
+      showOk(okEl, "Nothing to save");
+      return;
+    }
+
+    var chain = Promise.resolve();
+    changes.forEach(function (c) {
+      chain = chain.then(function () {
+        return TK.dispatch("SET_SETTING", { key: c.key, value: c.value }).then(function (r) {
+          if (!r.ok) {
+            errEl.textContent =
+              (r.error && r.error.message) || "That didn\u2019t save — try again.";
+            errEl.hidden = false;
+            throw new Error("stop");
+          }
+        });
+      });
+    });
+    chain.then(
+      function () {
+        settingsDirty = false;
+        showOk(okEl, "Saved");
+        scheduleRefresh();
+      },
+      function () { /* stopped on the first rejection; inline error is shown */ }
+    );
+  }
+
+  function saveRecurring() {
+    var errEl = $("#rc-error");
+    errEl.hidden = true;
+    var enabled = $("#rc-enabled").checked;
+    var label = $("#rc-label").value.trim();
+    var minutes = Number($("#rc-minutes").value);
+    if (!isFinite(minutes) || minutes < 1) {
+      errEl.textContent = "Interval needs to be at least 1 minute.";
+      errEl.hidden = false;
+      return;
+    }
+    var payload = { enabled: enabled, interval_seconds: Math.min(1440, Math.round(minutes)) * 60 };
+    if (label) payload.label = label;
+    TK.dispatch("SET_RECURRING_CHECK", payload).then(function (r) {
+      if (!r.ok) {
+        errEl.textContent = (r.error && r.error.message) || "That didn\u2019t save — try again.";
+        errEl.hidden = false;
+        return;
+      }
+      settingsDirty = false;
+      showOk($("#rc-ok"), "Saved");
+      scheduleRefresh();
+    });
+  }
+
+  $("#panel-settings").addEventListener("input", function (e) {
+    var t = e.target;
+    if (t.closest("[data-setting]") || t.closest("#recurring-settings")) {
+      settingsDirty = true;
+    }
+  });
+
+  /* ---------------- modal keyboard (dialog semantics) ---------------- */
+
+  document.addEventListener("keydown", function (e) {
+    if (!triageOpen) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeTriage();
+      return;
+    }
+    if (e.key === "Tab") {
+      var focusables = $("#triage-modal").querySelectorAll("button:not([disabled])");
+      if (!focusables.length) return;
+      var first = focusables[0];
+      var last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
+  $("#triage-overlay").addEventListener("mousedown", function (e) {
+    if (e.target === e.currentTarget) closeTriage();
+  });
+
+  /* ---------------- init ---------------- */
+
+  function init() {
+    buildHistoryOptions();
+    buildSettingsForm();
+    activateTab("today");
+    var opening = mainOpened ? Promise.resolve(null) : TK.invoke("main_window_open");
+    mainOpened = true;
+    return opening.then(refresh).then(function () {
+      TK.startTicker(tick);
+    });
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,316 @@
+/*
+ * Timekeeper — main window & check-in window styles.
+ * Calm, neutral, non-punitive: warm paper, ink, muted gray, teal accent.
+ * Soft shadows, generous rounding. No red anywhere, no alarm styling.
+ */
+
+:root {
+  --bg: #F7F5F1;
+  --card: #FFFFFF;
+  --ink: #1F2430;
+  --muted: #6B7280;
+  --accent: #2C7A7B;
+  --accent-hover: #25696A;
+  --accent-soft: rgba(44, 122, 123, 0.10);
+  --border: #E7E2DA;
+  --border-soft: #EFEAE3;
+  --warm: #FBFAF7;
+  --chip: #EFEBE4;
+  --chip-ink: #57534E;
+  --sand-bg: #F6EFE3;   /* gentle inline notices — warm sand, never red */
+  --sand-ink: #6B5A32;
+  --sand-border: #E7D9B8;
+  --radius: 12px;
+  --shadow: 0 1px 3px rgba(31, 36, 48, 0.08);
+  --shadow-lift: 0 12px 40px rgba(31, 36, 48, 0.18);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button { font: inherit; color: inherit; }
+h1, h2, h3, p, ul { margin: 0; }
+ul { padding: 0; }
+
+:focus-visible { outline: 2px solid rgba(44, 122, 123, 0.55); outline-offset: 2px; }
+
+.muted { color: var(--muted); }
+.hint { font-size: 12px; color: var(--muted); }
+
+/* ---------- top bar ---------- */
+
+.topbar {
+  display: flex; align-items: center; gap: 20px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; background: var(--bg); z-index: 10;
+}
+.brand { font-weight: 700; font-size: 15px; }
+.tabs { display: flex; gap: 6px; flex: 1; }
+.tab {
+  appearance: none; background: none; border: 1px solid transparent;
+  padding: 7px 14px; font-size: 14px; color: var(--muted);
+  border-radius: 10px; cursor: pointer;
+}
+.tab:hover { color: var(--ink); background: rgba(31, 36, 48, 0.04); }
+.tab[aria-selected="true"] {
+  color: var(--ink); background: var(--card);
+  border-color: var(--border); box-shadow: var(--shadow);
+}
+
+.quiet-toggle {
+  appearance: none; display: inline-flex; align-items: center; gap: 8px;
+  background: none; border: none; padding: 7px 10px; border-radius: 10px;
+  color: var(--muted); font-size: 12.5px; cursor: pointer;
+}
+.quiet-toggle:hover { color: var(--ink); background: rgba(31, 36, 48, 0.04); }
+.quiet-toggle[aria-pressed="true"] { color: var(--ink); }
+.quiet-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--border); }
+.quiet-toggle[aria-pressed="true"] .quiet-dot { background: var(--accent); }
+
+/* ---------- layout ---------- */
+
+.content { max-width: 780px; margin: 0 auto; padding: 20px 20px 44px; }
+
+.card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 18px 20px; margin-bottom: 16px;
+}
+.section-title { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+
+/* ---------- day strip ---------- */
+
+.day-strip { padding: 22px 20px; }
+.day-empty { text-align: center; padding: 10px 0 6px; }
+.day-title { font-size: 19px; font-weight: 600; margin-bottom: 14px; }
+.day-open { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.day-elapsed { font-variant-numeric: tabular-nums; font-size: 15px; }
+
+/* ---------- triage banner ---------- */
+
+.banner {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 12px 16px; margin-bottom: 16px;
+}
+.banner-dot { width: 9px; height: 9px; border-radius: 999px; background: var(--accent); flex: 0 0 auto; }
+.banner-text { font-size: 14px; }
+.banner-sub { flex-basis: 100%; font-size: 12.5px; margin: -6px 0 0 21px; }
+.banner .btn { margin-left: auto; }
+
+/* ---------- recurring notice ---------- */
+
+.recurring-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: var(--warm);
+}
+.recurring-line { font-size: 14px; }
+.recurring-sub { font-size: 12px; }
+
+/* ---------- block card ---------- */
+
+.block-card { padding: 20px 22px; }
+.block-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px; margin-bottom: 4px;
+}
+.block-title { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.badge {
+  display: inline-flex; align-items: center; padding: 3px 11px;
+  border-radius: 999px; background: var(--chip); color: var(--chip-ink);
+  font-size: 12px; white-space: nowrap;
+}
+.block-timer-line { display: flex; align-items: baseline; gap: 10px; margin: 6px 0 2px; }
+.timer-big { font-variant-numeric: tabular-nums; font-size: 42px; font-weight: 600; line-height: 1.1; }
+.timer-sub { font-variant-numeric: tabular-nums; font-size: 16px; color: var(--muted); }
+.timer-plus { font-size: 20px; font-weight: 700; } /* slightly heavier, same calm ink */
+.next-ping { font-size: 12.5px; color: var(--muted); margin: 4px 0 14px; min-height: 1em; }
+.block-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.postpone-hint { margin-top: 10px; }
+
+/* ---------- buttons ---------- */
+
+.btn {
+  appearance: none; display: inline-flex; align-items: center; justify-content: center;
+  gap: 6px; padding: 8px 14px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--card); color: var(--ink);
+  font-size: 14px; cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.btn:hover { background: #F3F0EA; }
+.btn:active { background: #ECE8E0; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn:disabled:hover { background: var(--card); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+.btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn-ghost { background: transparent; border-color: transparent; color: var(--muted); }
+.btn-ghost:hover { background: rgba(31, 36, 48, 0.06); color: var(--ink); }
+.btn-sm { padding: 5px 10px; font-size: 12.5px; border-radius: 8px; }
+.btn-lg { padding: 11px 24px; font-size: 15px; }
+
+/* soft inline affordance (the "moved a few times" nudge) */
+.btn-soft {
+  appearance: none; border: none; background: var(--accent-soft); color: var(--accent);
+  padding: 3px 10px; border-radius: 8px; font-size: 12.5px; cursor: pointer;
+}
+.btn-soft:hover { background: rgba(44, 122, 123, 0.18); }
+
+/* ---------- forms ---------- */
+
+.field { margin-bottom: 12px; flex: 1; min-width: 150px; }
+.field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 5px; }
+.field-row { display: flex; gap: 16px; flex-wrap: wrap; }
+input[type="text"], input[type="number"], select {
+  width: 100%; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: 9px; background: var(--card); color: var(--ink); font: inherit;
+}
+input:focus, select:focus {
+  border-color: var(--accent); outline: none;
+  box-shadow: 0 0 0 3px rgba(44, 122, 123, 0.15);
+}
+input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+input[type="range"] { accent-color: var(--accent); width: 100%; max-width: 220px; }
+.form-actions { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+
+/* ---------- obligation lists ---------- */
+
+.obl-list { list-style: none; }
+.obl-row { padding: 11px 0; border-bottom: 1px solid var(--border-soft); }
+.obl-list > li:last-child { border-bottom: none; }
+.obl-main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.obl-title { font-size: 14.5px; overflow-wrap: anywhere; }
+.obl-remaining { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.obl-nudge {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin-top: 7px; font-size: 12.5px; color: var(--muted);
+}
+.obl-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+.shrink-inline { display: inline-flex; align-items: center; gap: 6px; }
+.shrink-inline input { width: 64px; padding: 5px 7px; font-size: 13px; }
+.obl-empty { padding: 6px 0; font-size: 13.5px; }
+
+/* ---------- overflow / parked section (collapsed by default) ---------- */
+
+.parked { padding: 0; overflow: hidden; }
+.parked summary {
+  cursor: pointer; padding: 12px 16px; font-size: 13.5px; color: var(--muted);
+  list-style: none; display: flex; align-items: center; gap: 8px; user-select: none;
+}
+.parked summary::-webkit-details-marker { display: none; }
+.parked summary::before { content: "▸"; font-size: 10px; transition: transform 0.15s ease; }
+.parked[open] summary::before { transform: rotate(90deg); }
+.parked summary:hover { color: var(--ink); background: #F3F0EA; }
+.parked .obl-list { padding: 0 16px 12px; }
+
+/* ---------- history ---------- */
+
+.history-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.history-controls label { font-size: 13px; color: var(--muted); }
+.history-controls select { width: auto; min-width: 230px; }
+.history-card { padding: 0; overflow-x: auto; }
+.history-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.history-table th {
+  text-align: left; font-size: 12px; font-weight: 600; color: var(--muted);
+  padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.history-table td { padding: 9px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+.history-table tbody tr:last-child td { border-bottom: none; }
+.payload-cell {
+  font-family: ui-monospace, "SF Mono", Consolas, monospace;
+  font-size: 12px; color: var(--muted); overflow-wrap: anywhere; max-width: 260px;
+}
+.history-empty { padding: 16px; font-size: 13.5px; }
+
+/* ---------- settings ---------- */
+
+.settings-group {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 14px 20px 16px; margin: 0 0 16px; min-width: 0;
+}
+.settings-group legend { font-size: 15px; font-weight: 600; padding: 0 6px 0 2px; }
+.setting-field {
+  display: grid; grid-template-columns: 220px minmax(0, 1fr);
+  gap: 2px 16px; align-items: center;
+  padding: 10px 0; border-bottom: 1px solid var(--border-soft);
+}
+.setting-field:last-of-type { border-bottom: none; }
+.setting-label { font-size: 13.5px; font-weight: 500; }
+.setting-input { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.setting-input input[type="number"] { width: 130px; }
+.setting-input select { width: auto; min-width: 120px; }
+.setting-hint { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+.range-out { font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--muted); }
+.hotkey-inputs { display: flex; gap: 8px; flex-wrap: wrap; }
+.hotkey-input { width: 54px; text-align: center; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+.hotkey-note { font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
+.group-footer { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.ok-note { font-size: 12.5px; color: var(--accent); }
+.form-error {
+  font-size: 13px; color: var(--sand-ink); background: var(--sand-bg);
+  border: 1px solid var(--sand-border); border-radius: 9px;
+  padding: 8px 12px; margin-top: 10px;
+}
+#recurring-settings .field-row { margin-top: 8px; }
+
+/* ---------- triage modal ---------- */
+
+.overlay {
+  position: fixed; inset: 0; background: rgba(31, 36, 48, 0.35);
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px; z-index: 50;
+}
+.modal {
+  background: var(--card); border-radius: 14px; box-shadow: var(--shadow-lift);
+  max-width: 480px; width: 100%; padding: 20px 22px;
+}
+.modal h2 { font-size: 17px; margin-bottom: 4px; }
+.modal-sub { font-size: 13px; margin-bottom: 10px; }
+.triage-rows { list-style: none; max-height: 320px; overflow-y: auto; }
+.triage-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; padding: 10px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+.triage-row:last-child { border-bottom: none; }
+.triage-info { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex: 1; }
+.triage-title { font-size: 14.5px; overflow-wrap: anywhere; }
+.triage-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.modal-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-soft);
+}
+
+/* ---------- check-in window ---------- */
+
+.checkin-body {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 100vh; padding: 14px;
+}
+.checkin-card {
+  width: 100%; max-width: 330px; text-align: center;
+  background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 8px 30px rgba(31, 36, 48, 0.12);
+  padding: 18px 18px 16px;
+  transition: background-color 0.5s ease; /* one gentle flash on re-emit, no loops */
+}
+.checkin-card.flash { background: #EDF4F4; }
+.checkin-heading { font-size: 17px; font-weight: 600; margin-bottom: 4px; }
+.checkin-timer-line { margin: 4px 0 14px; }
+.checkin-timer { font-variant-numeric: tabular-nums; font-size: 30px; font-weight: 600; }
+.checkin-in { font-size: 14px; margin-left: 6px; }
+.checkin-away-line { font-size: 14px; margin: 4px 0 16px; }
+.checkin-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.checkin-main-btn { grid-column: span 2; }
+.checkin-actions .btn { padding: 9px 6px; font-size: 13px; white-space: nowrap; }

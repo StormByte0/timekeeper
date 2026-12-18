@@ -1,0 +1,24 @@
+[package]
+name = "timekeeper-engine"
+description = "Timekeeper core engine: rolling day, single active block, ping scheduling, obligation queue, idle handling, crash recovery. UI-free and OS-shell-free by design (TK-DESIGN-001 §2)."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+thiserror = { workspace = true }
+rusqlite = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[dev-dependencies]
+
+[features]
+# Dev/test escape hatch for §5.3 interval bounds (MUST NOT ship enabled;
+# engine refuses to compile release builds with it — see src/lib.rs).
+dev-bounds-bypass = []
