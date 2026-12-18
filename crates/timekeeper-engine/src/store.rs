@@ -17,7 +17,7 @@ use crate::settings::Settings;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use std::path::Path;
 
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 /// Wrapper over the single SQLite connection owned by the engine thread.
 pub struct Store {
@@ -116,6 +116,12 @@ impl Store {
         for step in (current + 1)..=SCHEMA_VERSION {
             let sql = match step {
                 1 => SCHEMA_V1,
+                // v2 (TK-DESIGN-002 §5.1): forward-only migration — nullable
+                // block.planned_seconds / obligation.remaining_seconds (via
+                // table rebuild: SQLite cannot ALTER a CHECK constraint),
+                // on_unfinished/preset_tag columns, the four new tables, and
+                // the recurring_check → periodic_alert data migration (R1).
+                2 => SCHEMA_V2,
                 _ => unreachable!("forward-only migrations"),
             };
             self.conn.execute_batch(sql).map_err(from_rusqlite)?;
@@ -256,17 +262,7 @@ impl Store {
     pub fn slot_block(&self, day_id: &str) -> EngineResult<Option<Block>> {
         self.conn
             .query_row(
-                "SELECT id, day_id, title, planned_seconds, elapsed_seconds,
-                        ping_interval_seconds, prewarn_seconds, next_ping_at,
-                        next_ping_boottime, remaining_ping_seconds, ping_outstanding,
-                        ping_emitted_at, prewarn_emitted_for_ping_boottime, ping_attempts,
-                        auto_paused, pending_idle_span_seconds, idle_since, idle_since_boottime,
-                        overtime_started, last_heartbeat_ts, last_heartbeat_boottime,
-                        last_heartbeat_boot_id, elapsed_at_heartbeat, state, created_at,
-                        started_at, ended_at, postpone_count, source_obligation_id
-                 FROM block
-                 WHERE day_id=?1 AND state IN ('PENDING','ACTIVE','PAUSED','PENDING_REENTRY')
-                 LIMIT 1",
+                &format!("{} WHERE day_id=?1 AND state IN ('PENDING','ACTIVE','PAUSED','PENDING_REENTRY') LIMIT 1", BLOCK_COLS),
                 params![day_id],
                 Self::row_block,
             )
@@ -278,15 +274,7 @@ impl Store {
     pub fn block_by_id(&self, id: &str) -> EngineResult<Option<Block>> {
         self.conn
             .query_row(
-                "SELECT id, day_id, title, planned_seconds, elapsed_seconds,
-                        ping_interval_seconds, prewarn_seconds, next_ping_at,
-                        next_ping_boottime, remaining_ping_seconds, ping_outstanding,
-                        ping_emitted_at, prewarn_emitted_for_ping_boottime, ping_attempts,
-                        auto_paused, pending_idle_span_seconds, idle_since, idle_since_boottime,
-                        overtime_started, last_heartbeat_ts, last_heartbeat_boottime,
-                        last_heartbeat_boot_id, elapsed_at_heartbeat, state, created_at,
-                        started_at, ended_at, postpone_count, source_obligation_id
-                 FROM block WHERE id=?1",
+                &format!("{BLOCK_COLS} WHERE id=?1"),
                 params![id],
                 Self::row_block,
             )
@@ -296,58 +284,65 @@ impl Store {
 
     fn row_block(r: &Row<'_>) -> rusqlite::Result<Block> {
         let state =
-            BlockState::parse(&r.get::<_, String>(23)?).ok_or(rusqlite::Error::InvalidQuery)?;
+            BlockState::parse(&r.get::<_, String>(25)?).ok_or(rusqlite::Error::InvalidQuery)?;
+        let on_unfinished = OnUnfinished::parse(&r.get::<_, String>(4)?)
+            .ok_or(rusqlite::Error::InvalidQuery)?;
         Ok(Block {
             id: r.get(0)?,
             day_id: r.get(1)?,
             title: r.get(2)?,
             planned_seconds: r.get(3)?,
-            elapsed_seconds: r.get(4)?,
-            ping_interval_seconds: r.get(5)?,
-            prewarn_seconds: r.get(6)?,
-            next_ping_at: opt_ts(&r.get::<_, Option<String>>(7)?),
-            next_ping_boottime: r.get(8)?,
-            remaining_ping_seconds: r.get(9)?,
-            ping_outstanding: r.get::<_, i64>(10)? != 0,
-            ping_emitted_at: opt_ts(&r.get::<_, Option<String>>(11)?),
-            prewarn_emitted_for_ping_boottime: r.get(12)?,
-            ping_attempts: r.get(13)?,
-            auto_paused: r.get::<_, i64>(14)? != 0,
-            pending_idle_span_seconds: r.get(15)?,
-            idle_since: opt_ts(&r.get::<_, Option<String>>(16)?),
-            idle_since_boottime: r.get(17)?,
-            overtime_started: r.get::<_, i64>(18)? != 0,
-            last_heartbeat_ts: opt_ts(&r.get::<_, Option<String>>(19)?),
-            last_heartbeat_boottime: r.get(20)?,
-            last_heartbeat_boot_id: r.get(21)?,
-            elapsed_at_heartbeat: r.get(22)?,
+            on_unfinished,
+            preset_tag: r.get(5)?,
+            elapsed_seconds: r.get(6)?,
+            ping_interval_seconds: r.get(7)?,
+            prewarn_seconds: r.get(8)?,
+            next_ping_at: opt_ts(&r.get::<_, Option<String>>(9)?),
+            next_ping_boottime: r.get(10)?,
+            remaining_ping_seconds: r.get(11)?,
+            ping_outstanding: r.get::<_, i64>(12)? != 0,
+            ping_emitted_at: opt_ts(&r.get::<_, Option<String>>(13)?),
+            prewarn_emitted_for_ping_boottime: r.get(14)?,
+            ping_attempts: r.get(15)?,
+            auto_paused: r.get::<_, i64>(16)? != 0,
+            pending_idle_span_seconds: r.get(17)?,
+            idle_since: opt_ts(&r.get::<_, Option<String>>(18)?),
+            idle_since_boottime: r.get(19)?,
+            overtime_started: r.get::<_, i64>(20)? != 0,
+            last_heartbeat_ts: opt_ts(&r.get::<_, Option<String>>(21)?),
+            last_heartbeat_boottime: r.get(22)?,
+            last_heartbeat_boot_id: r.get(23)?,
+            elapsed_at_heartbeat: r.get(24)?,
             state,
-            created_at: ts_decode(&r.get::<_, String>(24)?).ok_or(rusqlite::Error::InvalidQuery)?,
-            started_at: opt_ts(&r.get::<_, Option<String>>(25)?),
-            ended_at: opt_ts(&r.get::<_, Option<String>>(26)?),
-            postpone_count: r.get(27)?,
-            source_obligation_id: r.get(28)?,
+            created_at: ts_decode(&r.get::<_, String>(26)?).ok_or(rusqlite::Error::InvalidQuery)?,
+            started_at: opt_ts(&r.get::<_, Option<String>>(27)?),
+            ended_at: opt_ts(&r.get::<_, Option<String>>(28)?),
+            postpone_count: r.get(29)?,
+            source_obligation_id: r.get(30)?,
         })
     }
 
     pub fn insert_block(&self, b: &Block) -> EngineResult<()> {
         self.conn
             .execute(
-                "INSERT INTO block(id, day_id, title, planned_seconds, elapsed_seconds,
-                        ping_interval_seconds, prewarn_seconds, next_ping_at,
-                        next_ping_boottime, remaining_ping_seconds, ping_outstanding,
-                        ping_emitted_at, prewarn_emitted_for_ping_boottime, ping_attempts,
+                "INSERT INTO block(id, day_id, title, planned_seconds, on_unfinished,
+                        preset_tag, elapsed_seconds, ping_interval_seconds, prewarn_seconds,
+                        next_ping_at, next_ping_boottime, remaining_ping_seconds,
+                        ping_outstanding, ping_emitted_at,
+                        prewarn_emitted_for_ping_boottime, ping_attempts,
                         auto_paused, pending_idle_span_seconds, idle_since, idle_since_boottime,
                         overtime_started, last_heartbeat_ts, last_heartbeat_boottime,
                         last_heartbeat_boot_id, elapsed_at_heartbeat, state, created_at,
                         started_at, ended_at, postpone_count, source_obligation_id)
-                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,
-                        ?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29)",
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,
+                        ?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31)",
                 params![
                     b.id,
                     b.day_id,
                     b.title,
                     b.planned_seconds,
+                    b.on_unfinished.as_str(),
+                    b.preset_tag,
                     b.elapsed_seconds,
                     b.ping_interval_seconds,
                     b.prewarn_seconds,
@@ -382,21 +377,25 @@ impl Store {
     pub fn update_block(&self, b: &Block) -> EngineResult<()> {
         self.conn
             .execute(
-                "UPDATE block SET title=?2, planned_seconds=?3, elapsed_seconds=?4,
-                        ping_interval_seconds=?5, prewarn_seconds=?6, next_ping_at=?7,
-                        next_ping_boottime=?8, remaining_ping_seconds=?9, ping_outstanding=?10,
-                        ping_emitted_at=?11, prewarn_emitted_for_ping_boottime=?12,
-                        ping_attempts=?13, auto_paused=?14, pending_idle_span_seconds=?15,
-                        idle_since=?16, idle_since_boottime=?17, overtime_started=?18,
-                        last_heartbeat_ts=?19, last_heartbeat_boottime=?20,
-                        last_heartbeat_boot_id=?21, elapsed_at_heartbeat=?22, state=?23,
-                        started_at=?24, ended_at=?25, postpone_count=?26,
-                        source_obligation_id=?27
+                "UPDATE block SET title=?2, planned_seconds=?3, on_unfinished=?4,
+                        preset_tag=?5, elapsed_seconds=?6,
+                        ping_interval_seconds=?7, prewarn_seconds=?8, next_ping_at=?9,
+                        next_ping_boottime=?10, remaining_ping_seconds=?11,
+                        ping_outstanding=?12,
+                        ping_emitted_at=?13, prewarn_emitted_for_ping_boottime=?14,
+                        ping_attempts=?15, auto_paused=?16, pending_idle_span_seconds=?17,
+                        idle_since=?18, idle_since_boottime=?19, overtime_started=?20,
+                        last_heartbeat_ts=?21, last_heartbeat_boottime=?22,
+                        last_heartbeat_boot_id=?23, elapsed_at_heartbeat=?24, state=?25,
+                        started_at=?26, ended_at=?27, postpone_count=?28,
+                        source_obligation_id=?29
                  WHERE id=?1",
                 params![
                     b.id,
                     b.title,
                     b.planned_seconds,
+                    b.on_unfinished.as_str(),
+                    b.preset_tag,
                     b.elapsed_seconds,
                     b.ping_interval_seconds,
                     b.prewarn_seconds,
@@ -443,9 +442,7 @@ impl Store {
     pub fn obligation_by_id(&self, id: &str) -> EngineResult<Option<Obligation>> {
         self.conn
             .query_row(
-                "SELECT id, title, remaining_seconds, postpone_count, state,
-                        triaged_day_id, created_at, resolved_at
-                 FROM obligation WHERE id=?1",
+                &format!("{OBLIGATION_COLS} WHERE id=?1"),
                 params![id],
                 Self::row_obligation,
             )
@@ -455,29 +452,32 @@ impl Store {
 
     fn row_obligation(r: &Row<'_>) -> rusqlite::Result<Obligation> {
         let state =
-            ObligationState::parse(&r.get::<_, String>(4)?).ok_or(rusqlite::Error::InvalidQuery)?;
+            ObligationState::parse(&r.get::<_, String>(5)?).ok_or(rusqlite::Error::InvalidQuery)?;
         Ok(Obligation {
             id: r.get(0)?,
             title: r.get(1)?,
             remaining_seconds: r.get(2)?,
-            postpone_count: r.get(3)?,
+            preset_tag: r.get(3)?,
+            postpone_count: r.get(4)?,
             state,
-            triaged_day_id: r.get(5)?,
-            created_at: ts_decode(&r.get::<_, String>(6)?).ok_or(rusqlite::Error::InvalidQuery)?,
-            resolved_at: opt_ts(&r.get::<_, Option<String>>(7)?),
+            triaged_day_id: r.get(6)?,
+            created_at: ts_decode(&r.get::<_, String>(7)?).ok_or(rusqlite::Error::InvalidQuery)?,
+            resolved_at: opt_ts(&r.get::<_, Option<String>>(8)?),
         })
     }
 
     pub fn insert_obligation(&self, o: &Obligation) -> EngineResult<()> {
         self.conn
             .execute(
-                "INSERT INTO obligation(id, title, remaining_seconds, postpone_count,
-                                       state, triaged_day_id, created_at, resolved_at)
-                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+                "INSERT INTO obligation(id, title, remaining_seconds, preset_tag,
+                                       postpone_count, state, triaged_day_id,
+                                       created_at, resolved_at)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
                 params![
                     o.id,
                     o.title,
                     o.remaining_seconds,
+                    o.preset_tag,
                     o.postpone_count,
                     o.state.as_str(),
                     o.triaged_day_id,
@@ -492,13 +492,15 @@ impl Store {
     pub fn update_obligation(&self, o: &Obligation) -> EngineResult<()> {
         self.conn
             .execute(
-                "UPDATE obligation SET title=?2, remaining_seconds=?3, postpone_count=?4,
-                                       state=?5, triaged_day_id=?6, resolved_at=?7
+                "UPDATE obligation SET title=?2, remaining_seconds=?3, preset_tag=?4,
+                                       postpone_count=?5, state=?6, triaged_day_id=?7,
+                                       resolved_at=?8
                  WHERE id=?1",
                 params![
                     o.id,
                     o.title,
                     o.remaining_seconds,
+                    o.preset_tag,
                     o.postpone_count,
                     o.state.as_str(),
                     o.triaged_day_id,
@@ -516,9 +518,7 @@ impl Store {
     ) -> EngineResult<Vec<Obligation>> {
         let list: Vec<&str> = states.iter().map(|s| s.as_str()).collect();
         let sql = format!(
-            "SELECT id, title, remaining_seconds, postpone_count, state,
-                    triaged_day_id, created_at, resolved_at
-             FROM obligation WHERE state IN ({}) ORDER BY created_at ASC, id ASC",
+            "{OBLIGATION_COLS} WHERE state IN ({}) ORDER BY created_at ASC, id ASC",
             placeholders(states.len())
         );
         let mut stmt = self.conn.prepare(&sql).map_err(from_rusqlite)?;
@@ -625,59 +625,589 @@ impl Store {
         })
     }
 
-    // -- Recurring check -----------------------------------------------------------
+    // -- Meta (v2: `legacy_alert_id` per R1, schema bookkeeping) -------------
 
-    pub fn load_recurring_check(&self) -> EngineResult<Option<RecurringCheck>> {
-        let row = self
-            .conn
+    pub fn meta_get(&self, key: &str) -> EngineResult<Option<String>> {
+        self.conn
             .query_row(
-                "SELECT id, label, interval_seconds, next_due_at, enabled, last_ack_at
-                 FROM recurring_check LIMIT 1",
-                [],
-                |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, i64>(2)?,
-                        r.get::<_, Option<String>>(3)?,
-                        r.get::<_, i64>(4)?,
-                        r.get::<_, Option<String>>(5)?,
-                    ))
-                },
+                "SELECT value FROM meta WHERE key=?1",
+                params![key],
+                |r| r.get(0),
             )
             .optional()
-            .map_err(from_rusqlite)?;
-        match row {
-            None => Ok(None),
-            Some((id, label, interval, next_due, enabled, last_ack)) => Ok(Some(RecurringCheck {
-                id,
-                label,
-                interval_seconds: interval,
-                next_due_at: opt_ts(&next_due),
-                enabled: enabled != 0,
-                last_ack_at: opt_ts(&last_ack),
-            })),
-        }
+            .map_err(from_rusqlite)
     }
 
-    pub fn save_recurring_check(&self, rc: &RecurringCheck) -> EngineResult<()> {
+    pub fn meta_set(&self, key: &str, value: &str) -> EngineResult<()> {
         self.conn
             .execute(
-                "INSERT INTO recurring_check(id, label, interval_seconds, next_due_at,
-                                             enabled, last_ack_at)
-                 VALUES(?1,?2,?3,?4,?5,?6)
-                 ON CONFLICT(id) DO UPDATE SET label=excluded.label,
-                     interval_seconds=excluded.interval_seconds,
-                     next_due_at=excluded.next_due_at, enabled=excluded.enabled,
-                     last_ack_at=excluded.last_ack_at",
+                "INSERT INTO meta(key,value) VALUES(?1,?2)
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                params![key, value],
+            )
+            .map_err(from_rusqlite)?;
+        Ok(())
+    }
+
+    // -- Routine templates (v2 §1.2) --------------------------------------------
+
+    pub fn insert_routine_template(&self, t: &RoutineTemplate) -> EngineResult<()> {
+        self.conn
+            .execute(
+                "INSERT INTO routine_template(id, title, kind, days_mask, interval_days,
+                        cadence_mode, next_due_date, anchor_basis, start_time_local,
+                        end_time_local, wake_offset_seconds, duration_mode, planned_seconds,
+                        ping_interval_seconds, prewarn_seconds, window_remind_minutes,
+                        on_unfinished, preset_tag, enabled, created_at)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)",
                 params![
-                    rc.id,
-                    rc.label,
-                    rc.interval_seconds,
-                    opt_ts_enc(rc.next_due_at),
-                    rc.enabled as i64,
-                    opt_ts_enc(rc.last_ack_at)
+                    t.id,
+                    t.title,
+                    t.kind.as_str(),
+                    t.days_mask,
+                    t.interval_days,
+                    t.cadence_mode.as_str(),
+                    t.next_due_date,
+                    t.anchor_basis.as_str(),
+                    t.start_time_local,
+                    t.end_time_local,
+                    t.wake_offset_seconds,
+                    t.duration_mode.as_str(),
+                    t.planned_seconds,
+                    t.ping_interval_seconds,
+                    t.prewarn_seconds,
+                    t.window_remind_minutes,
+                    t.on_unfinished.as_str(),
+                    t.preset_tag,
+                    t.enabled as i64,
+                    ts_encode(t.created_at)
                 ],
+            )
+            .map_err(from_rusqlite)?;
+        Ok(())
+    }
+
+    pub fn update_routine_template(&self, t: &RoutineTemplate) -> EngineResult<()> {
+        self.conn
+            .execute(
+                "UPDATE routine_template SET title=?2, kind=?3, days_mask=?4,
+                        interval_days=?5, cadence_mode=?6, next_due_date=?7,
+                        anchor_basis=?8, start_time_local=?9, end_time_local=?10,
+                        wake_offset_seconds=?11, duration_mode=?12, planned_seconds=?13,
+                        ping_interval_seconds=?14, prewarn_seconds=?15,
+                        window_remind_minutes=?16, on_unfinished=?17, preset_tag=?18,
+                        enabled=?19
+                 WHERE id=?1",
+                params![
+                    t.id,
+                    t.title,
+                    t.kind.as_str(),
+                    t.days_mask,
+                    t.interval_days,
+                    t.cadence_mode.as_str(),
+                    t.next_due_date,
+                    t.anchor_basis.as_str(),
+                    t.start_time_local,
+                    t.end_time_local,
+                    t.wake_offset_seconds,
+                    t.duration_mode.as_str(),
+                    t.planned_seconds,
+                    t.ping_interval_seconds,
+                    t.prewarn_seconds,
+                    t.window_remind_minutes,
+                    t.on_unfinished.as_str(),
+                    t.preset_tag,
+                    t.enabled as i64
+                ],
+            )
+            .map_err(from_rusqlite)?;
+        Ok(())
+    }
+
+    pub fn routine_template_by_id(&self, id: &str) -> EngineResult<Option<RoutineTemplate>> {
+        self.conn
+            .query_row(
+                &format!("{ROUTINE_TEMPLATE_COLS} WHERE id=?1"),
+                params![id],
+                Self::row_routine_template,
+            )
+            .optional()
+            .map_err(from_rusqlite)
+    }
+
+    /// All templates, oldest first (snapshot `routine_templates`, §5.2).
+    pub fn routine_templates(&self) -> EngineResult<Vec<RoutineTemplate>> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!(
+                "{ROUTINE_TEMPLATE_COLS} ORDER BY created_at ASC, id ASC"
+            ))
+            .map_err(from_rusqlite)?;
+        let rows = stmt
+            .query_map([], Self::row_routine_template)
+            .map_err(from_rusqlite)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(from_rusqlite)?);
+        }
+        Ok(out)
+    }
+
+    fn row_routine_template(r: &Row<'_>) -> rusqlite::Result<RoutineTemplate> {
+        let kind =
+            RoutineKind::parse(&r.get::<_, String>(2)?).ok_or(rusqlite::Error::InvalidQuery)?;
+        let cadence =
+            CadenceMode::parse(&r.get::<_, String>(5)?).ok_or(rusqlite::Error::InvalidQuery)?;
+        let anchor =
+            AnchorBasis::parse(&r.get::<_, String>(7)?).ok_or(rusqlite::Error::InvalidQuery)?;
+        let duration =
+            DurationMode::parse(&r.get::<_, String>(11)?).ok_or(rusqlite::Error::InvalidQuery)?;
+        let on_unfinished =
+            OnUnfinished::parse(&r.get::<_, String>(16)?).ok_or(rusqlite::Error::InvalidQuery)?;
+        Ok(RoutineTemplate {
+            id: r.get(0)?,
+            title: r.get(1)?,
+            kind,
+            days_mask: r.get(3)?,
+            interval_days: r.get(4)?,
+            cadence_mode: cadence,
+            next_due_date: r.get(6)?,
+            anchor_basis: anchor,
+            start_time_local: r.get(8)?,
+            end_time_local: r.get(9)?,
+            wake_offset_seconds: r.get(10)?,
+            duration_mode: duration,
+            planned_seconds: r.get(12)?,
+            ping_interval_seconds: r.get(13)?,
+            prewarn_seconds: r.get(14)?,
+            window_remind_minutes: r.get(15)?,
+            on_unfinished,
+            preset_tag: r.get(17)?,
+            enabled: r.get::<_, i64>(18)? != 0,
+            created_at: ts_decode(&r.get::<_, String>(19)?).ok_or(rusqlite::Error::InvalidQuery)?,
+        })
+    }
+
+    pub fn delete_routine_template(&self, id: &str) -> EngineResult<()> {
+        self.conn
+            .execute("DELETE FROM routine_template WHERE id=?1", params![id])
+            .map_err(from_rusqlite)?;
+        Ok(())
+    }
+
+    // -- Routine instances (v2 §1.2) ---------------------------------------------
+
+    pub fn insert_routine_instance(&self, i: &RoutineInstance) -> EngineResult<()> {
+        self.conn
+            .execute(
+                "INSERT INTO routine_instance(id, template_id, day_id, title, anchor_basis,
+                        target_start_at, start_time_local, end_time_local, duration_mode,
+                        planned_seconds, ping_interval_seconds, prewarn_seconds,
+                        window_remind_minutes, on_unfinished, preset_tag, state, block_id,
+                        window_notified_at, created_at)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)",
+                params![
+                    i.id,
+                    i.template_id,
+                    i.day_id,
+                    i.title,
+                    i.anchor_basis.as_str(),
+                    opt_ts_enc(i.target_start_at),
+                    i.start_time_local,
+                    i.end_time_local,
+                    i.duration_mode.as_str(),
+                    i.planned_seconds,
+                    i.ping_interval_seconds,
+                    i.prewarn_seconds,
+                    i.window_remind_minutes,
+                    i.on_unfinished.as_str(),
+                    i.preset_tag,
+                    i.state.as_str(),
+                    i.block_id,
+                    opt_ts_enc(i.window_notified_at),
+                    ts_encode(i.created_at)
+                ],
+            )
+            .map_err(from_rusqlite)?;
+        Ok(())
+    }
+
+    pub fn update_routine_instance(&self, i: &RoutineInstance) -> EngineResult<()> {
+        self.conn
+            .execute(
+                "UPDATE routine_instance SET template_id=?2, title=?3, anchor_basis=?4,
+                        target_start_at=?5, start_time_local=?6, end_time_local=?7,
+                        duration_mode=?8, planned_seconds=?9, ping_interval_seconds=?10,
+                        prewarn_seconds=?11, window_remind_minutes=?12, on_unfinished=?13,
+                        preset_tag=?14, state=?15, block_id=?16, window_notified_at=?17
+                 WHERE id=?1",
+                params![
+                    i.id,
+                    i.template_id,
+                    i.title,
+                    i.anchor_basis.as_str(),
+                    opt_ts_enc(i.target_start_at),
+                    i.start_time_local,
+                    i.end_time_local,
+                    i.duration_mode.as_str(),
+                    i.planned_seconds,
+                    i.ping_interval_seconds,
+                    i.prewarn_seconds,
+                    i.window_remind_minutes,
+                    i.on_unfinished.as_str(),
+                    i.preset_tag,
+                    i.state.as_str(),
+                    i.block_id,
+                    opt_ts_enc(i.window_notified_at)
+                ],
+            )
+            .map_err(from_rusqlite)?;
+        Ok(())
+    }
+
+    pub fn routine_instance_by_id(&self, id: &str) -> EngineResult<Option<RoutineInstance>> {
+        self.conn
+            .query_row(
+                &format!("{ROUTINE_INSTANCE_COLS} WHERE id=?1"),
+                params![id],
+                Self::row_routine_instance,
+            )
+            .optional()
+            .map_err(from_rusqlite)
+    }
+
+    /// The instance linked to a slot block, if any (v2 §1.3 linked-block
+    /// resolution).
+    pub fn routine_instance_by_block(&self, block_id: &str) -> EngineResult<Option<RoutineInstance>> {
+        self.conn
+            .query_row(
+                &format!("{ROUTINE_INSTANCE_COLS} WHERE block_id=?1 LIMIT 1"),
+                params![block_id],
+                Self::row_routine_instance,
+            )
+            .optional()
+            .map_err(from_rusqlite)
+    }
+
+    /// Today's instances: windowed chronological first, then unwindowed,
+    /// stable by creation (§4.2 / §5.2 `routines_today` ordering).
+    pub fn routine_instances_for_day(&self, day_id: &str) -> EngineResult<Vec<RoutineInstance>> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!(
+                "{ROUTINE_INSTANCE_COLS} WHERE day_id=?1
+                 ORDER BY (target_start_at IS NULL) ASC, target_start_at ASC,
+                          created_at ASC, id ASC"
+            ))
+            .map_err(from_rusqlite)?;
+        let rows = stmt
+            .query_map(params![day_id], Self::row_routine_instance)
+            .map_err(from_rusqlite)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(from_rusqlite)?);
+        }
+        Ok(out)
+    }
+
+    fn row_routine_instance(r: &Row<'_>) -> rusqlite::Result<RoutineInstance> {
+        let anchor =
+            AnchorBasis::parse(&r.get::<_, String>(4)?).ok_or(rusqlite::Error::InvalidQuery)?;
+        let duration =
+            DurationMode::parse(&r.get::<_, String>(8)?).ok_or(rusqlite::Error::InvalidQuery)?;
+        let on_unfinished =
+            OnUnfinished::parse(&r.get::<_, String>(13)?).ok_or(rusqlite::Error::InvalidQuery)?;
+        let state =
+            InstanceState::parse(&r.get::<_, String>(15)?).ok_or(rusqlite::Error::InvalidQuery)?;
+        Ok(RoutineInstance {
+            id: r.get(0)?,
+            template_id: r.get(1)?,
+            day_id: r.get(2)?,
+            title: r.get(3)?,
+            anchor_basis: anchor,
+            target_start_at: opt_ts(&r.get::<_, Option<String>>(5)?),
+            start_time_local: r.get(6)?,
+            end_time_local: r.get(7)?,
+            duration_mode: duration,
+            planned_seconds: r.get(9)?,
+            ping_interval_seconds: r.get(10)?,
+            prewarn_seconds: r.get(11)?,
+            window_remind_minutes: r.get(12)?,
+            on_unfinished,
+            preset_tag: r.get(14)?,
+            state,
+            block_id: r.get(16)?,
+            window_notified_at: opt_ts(&r.get::<_, Option<String>>(17)?),
+            created_at: ts_decode(&r.get::<_, String>(18)?).ok_or(rusqlite::Error::InvalidQuery)?,
+        })
+    }
+
+    /// R3: cascade-delete a template's UPCOMING instances on OPEN days (their
+    /// checklist items go too). Returns the deleted count.
+    pub fn delete_upcoming_routine_instances(&self, template_id: &str) -> EngineResult<usize> {
+        let n = self
+            .conn
+            .execute(
+                "DELETE FROM routine_instance WHERE template_id=?1 AND state='UPCOMING'
+                 AND day_id IN (SELECT id FROM day WHERE status='OPEN')",
+                params![template_id],
+            )
+            .map_err(from_rusqlite)?;
+        self.prune_orphan_checklist_items()?;
+        Ok(n)
+    }
+
+    /// R3: retain resolved/resolved-state instances for history after a
+    /// template delete (`ON DELETE SET NULL` equivalent, belt-and-braces
+    /// since we also do the FK in the schema).
+    pub fn orphan_routine_instances(&self, template_id: &str) -> EngineResult<()> {
+        self.conn
+            .execute(
+                "UPDATE routine_instance SET template_id=NULL WHERE template_id=?1",
+                params![template_id],
+            )
+            .map_err(from_rusqlite)?;
+        Ok(())
+    }
+
+    // -- Periodic alerts (v2 §2.2) -----------------------------------------------
+
+    pub fn insert_periodic_alert(&self, a: &PeriodicAlert) -> EngineResult<()> {
+        self.conn
+            .execute(
+                "INSERT INTO periodic_alert(id, label, interval_seconds, active_start_local,
+                        active_end_local, next_due_at, pending_since, enabled, last_ack_at,
+                        created_at)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+                params![
+                    a.id,
+                    a.label,
+                    a.interval_seconds,
+                    a.active_start_local,
+                    a.active_end_local,
+                    opt_ts_enc(a.next_due_at),
+                    opt_ts_enc(a.pending_since),
+                    a.enabled as i64,
+                    opt_ts_enc(a.last_ack_at),
+                    ts_encode(a.created_at)
+                ],
+            )
+            .map_err(from_rusqlite)?;
+        Ok(())
+    }
+
+    pub fn update_periodic_alert(&self, a: &PeriodicAlert) -> EngineResult<()> {
+        self.conn
+            .execute(
+                "UPDATE periodic_alert SET label=?2, interval_seconds=?3,
+                        active_start_local=?4, active_end_local=?5, next_due_at=?6,
+                        pending_since=?7, enabled=?8, last_ack_at=?9
+                 WHERE id=?1",
+                params![
+                    a.id,
+                    a.label,
+                    a.interval_seconds,
+                    a.active_start_local,
+                    a.active_end_local,
+                    opt_ts_enc(a.next_due_at),
+                    opt_ts_enc(a.pending_since),
+                    a.enabled as i64,
+                    opt_ts_enc(a.last_ack_at)
+                ],
+            )
+            .map_err(from_rusqlite)?;
+        Ok(())
+    }
+
+    pub fn periodic_alert_by_id(&self, id: &str) -> EngineResult<Option<PeriodicAlert>> {
+        self.conn
+            .query_row(
+                &format!("{PERIODIC_ALERT_COLS} WHERE id=?1"),
+                params![id],
+                Self::row_periodic_alert,
+            )
+            .optional()
+            .map_err(from_rusqlite)
+    }
+
+    /// All alerts, oldest first (snapshot `alerts`, §5.2).
+    pub fn periodic_alerts(&self) -> EngineResult<Vec<PeriodicAlert>> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!(
+                "{PERIODIC_ALERT_COLS} ORDER BY created_at ASC, id ASC"
+            ))
+            .map_err(from_rusqlite)?;
+        let rows = stmt
+            .query_map([], Self::row_periodic_alert)
+            .map_err(from_rusqlite)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(from_rusqlite)?);
+        }
+        Ok(out)
+    }
+
+    fn row_periodic_alert(r: &Row<'_>) -> rusqlite::Result<PeriodicAlert> {
+        Ok(PeriodicAlert {
+            id: r.get(0)?,
+            label: r.get(1)?,
+            interval_seconds: r.get(2)?,
+            active_start_local: r.get(3)?,
+            active_end_local: r.get(4)?,
+            next_due_at: opt_ts(&r.get::<_, Option<String>>(5)?),
+            pending_since: opt_ts(&r.get::<_, Option<String>>(6)?),
+            enabled: r.get::<_, i64>(7)? != 0,
+            last_ack_at: opt_ts(&r.get::<_, Option<String>>(8)?),
+            created_at: ts_decode(&r.get::<_, String>(9)?).ok_or(rusqlite::Error::InvalidQuery)?,
+        })
+    }
+
+    pub fn delete_periodic_alert(&self, id: &str) -> EngineResult<()> {
+        self.conn
+            .execute("DELETE FROM periodic_alert WHERE id=?1", params![id])
+            .map_err(from_rusqlite)?;
+        Ok(())
+    }
+
+    // -- Checklist items (v2 §3.2) ------------------------------------------------
+
+    pub fn insert_checklist_item(&self, i: &ChecklistItem) -> EngineResult<()> {
+        self.conn
+            .execute(
+                "INSERT INTO checklist_item(id, parent_kind, parent_id, label, scope,
+                        checked, sort_order, created_at)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+                params![
+                    i.id,
+                    i.parent_kind.as_str(),
+                    i.parent_id,
+                    i.label,
+                    i.scope.as_str(),
+                    i.checked as i64,
+                    i.sort_order,
+                    ts_encode(i.created_at)
+                ],
+            )
+            .map_err(from_rusqlite)?;
+        Ok(())
+    }
+
+    pub fn checklist_item_by_id(&self, id: &str) -> EngineResult<Option<ChecklistItem>> {
+        self.conn
+            .query_row(
+                &format!("{CHECKLIST_COLS} WHERE id=?1"),
+                params![id],
+                Self::row_checklist_item,
+            )
+            .optional()
+            .map_err(from_rusqlite)
+    }
+
+    /// Ordered items for one parent (snapshot embedding + lineage copies).
+    pub fn checklist_items(
+        &self,
+        parent_kind: ChecklistParent,
+        parent_id: &str,
+    ) -> EngineResult<Vec<ChecklistItem>> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!(
+                "{CHECKLIST_COLS} WHERE parent_kind=?1 AND parent_id=?2
+                 ORDER BY sort_order ASC, created_at ASC, id ASC"
+            ))
+            .map_err(from_rusqlite)?;
+        let rows = stmt
+            .query_map(
+                params![parent_kind.as_str(), parent_id],
+                Self::row_checklist_item,
+            )
+            .map_err(from_rusqlite)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(from_rusqlite)?);
+        }
+        Ok(out)
+    }
+
+    fn row_checklist_item(r: &Row<'_>) -> rusqlite::Result<ChecklistItem> {
+        let parent_kind =
+            ChecklistParent::parse(&r.get::<_, String>(1)?).ok_or(rusqlite::Error::InvalidQuery)?;
+        let scope =
+            ChecklistScope::parse(&r.get::<_, String>(4)?).ok_or(rusqlite::Error::InvalidQuery)?;
+        Ok(ChecklistItem {
+            id: r.get(0)?,
+            parent_kind,
+            parent_id: r.get(2)?,
+            label: r.get(3)?,
+            scope,
+            checked: r.get::<_, i64>(5)? != 0,
+            sort_order: r.get(6)?,
+            created_at: ts_decode(&r.get::<_, String>(7)?).ok_or(rusqlite::Error::InvalidQuery)?,
+        })
+    }
+
+    pub fn update_checklist_item(&self, i: &ChecklistItem) -> EngineResult<()> {
+        self.conn
+            .execute(
+                "UPDATE checklist_item SET label=?2, checked=?3, sort_order=?4 WHERE id=?1",
+                params![i.id, i.label, i.checked as i64, i.sort_order],
+            )
+            .map_err(from_rusqlite)?;
+        Ok(())
+    }
+
+    pub fn delete_checklist_item(&self, id: &str) -> EngineResult<()> {
+        self.conn
+            .execute("DELETE FROM checklist_item WHERE id=?1", params![id])
+            .map_err(from_rusqlite)?;
+        Ok(())
+    }
+
+    /// Cascade delete all items of a parent (template/obligation delete, §3.3).
+    pub fn delete_checklist_for_parent(
+        &self,
+        parent_kind: ChecklistParent,
+        parent_id: &str,
+    ) -> EngineResult<()> {
+        self.conn
+            .execute(
+                "DELETE FROM checklist_item WHERE parent_kind=?1 AND parent_id=?2",
+                params![parent_kind.as_str(), parent_id],
+            )
+            .map_err(from_rusqlite)?;
+        Ok(())
+    }
+
+    /// §3.3 materialization: MOVE queued `ONE_OFF` items from one parent to
+    /// another (template → next instance), preserving ids and order.
+    pub fn move_checklist_one_offs(
+        &self,
+        from_kind: ChecklistParent,
+        from_id: &str,
+        to_kind: ChecklistParent,
+        to_id: &str,
+    ) -> EngineResult<usize> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE checklist_item SET parent_kind=?3, parent_id=?4
+                 WHERE parent_kind=?1 AND parent_id=?2 AND scope='ONE_OFF'",
+                params![from_kind.as_str(), from_id, to_kind.as_str(), to_id],
+            )
+            .map_err(from_rusqlite)?;
+        Ok(n)
+    }
+
+    /// Remove checklist rows whose parent no longer exists (defensive —
+    /// called after instance cascade deletes).
+    fn prune_orphan_checklist_items(&self) -> EngineResult<()> {
+        self.conn
+            .execute_batch(
+                "DELETE FROM checklist_item WHERE parent_kind='ROUTINE_INSTANCE'
+                 AND parent_id NOT IN (SELECT id FROM routine_instance);
+                 DELETE FROM checklist_item WHERE parent_kind='ROUTINE_TEMPLATE'
+                 AND parent_id NOT IN (SELECT id FROM routine_template);",
             )
             .map_err(from_rusqlite)?;
         Ok(())
@@ -736,7 +1266,9 @@ impl Store {
     }
 }
 
-const SCHEMA_V1: &str = "
+/// v1 baseline DDL — `pub` so the T57 migration test can build a
+/// genuine v1 database before opening the store.
+pub const SCHEMA_V1: &str = "
 CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -821,6 +1353,235 @@ CREATE TABLE IF NOT EXISTS intent_dedup (
   received_at TEXT NOT NULL
 );
 ";
+
+/// Forward-only v1 → v2 migration (TK-DESIGN-002 §5.1, R9 note 1 in
+/// docs/TK-V2-REVIEW.md). Runs as ONE transaction: a failure leaves the
+/// database at v1 untouched.
+///
+/// * `block` / `obligation` are REBUILT (SQLite cannot `ALTER` a `CHECK`
+///   constraint) to make `planned_seconds` / `remaining_seconds` nullable
+///   and add `on_unfinished` + `preset_tag`;
+/// * four new tables are created;
+/// * the v1 `recurring_check` row migrates into `periodic_alert`, with its
+///   id recorded in `meta.legacy_alert_id` (deprecated-shim seam, R1), and
+///   the legacy table is retired cleanly.
+const SCHEMA_V2: &str = "
+BEGIN;
+
+-- block rebuild: nullable planned_seconds + on_unfinished/preset_tag (§5.1)
+CREATE TABLE block_mig (
+  id                                 TEXT PRIMARY KEY,
+  day_id                             TEXT NOT NULL REFERENCES day(id),
+  title                              TEXT NOT NULL,
+  planned_seconds                    INTEGER CHECK (planned_seconds IS NULL OR planned_seconds >= 30),
+  on_unfinished                      TEXT NOT NULL DEFAULT 'QUEUE_DEBT'
+                                     CHECK (on_unfinished IN ('QUEUE_DEBT','SKIP_CLEAN')),
+  preset_tag                         TEXT,
+  elapsed_seconds                    INTEGER NOT NULL DEFAULT 0,
+  ping_interval_seconds              INTEGER NOT NULL,
+  prewarn_seconds                    INTEGER NOT NULL DEFAULT 120,
+  next_ping_at                       TEXT,
+  next_ping_boottime                 INTEGER,
+  remaining_ping_seconds             INTEGER,
+  ping_outstanding                   INTEGER NOT NULL DEFAULT 0,
+  ping_emitted_at                    TEXT,
+  prewarn_emitted_for_ping_boottime  INTEGER,
+  ping_attempts                      INTEGER NOT NULL DEFAULT 0,
+  auto_paused                        INTEGER NOT NULL DEFAULT 0,
+  pending_idle_span_seconds          INTEGER,
+  idle_since                         TEXT,
+  idle_since_boottime                INTEGER,
+  overtime_started                   INTEGER NOT NULL DEFAULT 0,
+  last_heartbeat_ts                  TEXT,
+  last_heartbeat_boottime            INTEGER,
+  last_heartbeat_boot_id             TEXT,
+  elapsed_at_heartbeat               INTEGER,
+  state                              TEXT NOT NULL CHECK (state IN
+      ('PENDING','ACTIVE','PAUSED','PENDING_REENTRY','COMPLETED','POSTPONED','DROPPED')),
+  created_at                         TEXT NOT NULL,
+  started_at                         TEXT,
+  ended_at                           TEXT,
+  postpone_count                     INTEGER NOT NULL DEFAULT 0,
+  source_obligation_id               TEXT
+);
+INSERT INTO block_mig (id, day_id, title, planned_seconds, on_unfinished, preset_tag,
+    elapsed_seconds, ping_interval_seconds, prewarn_seconds, next_ping_at,
+    next_ping_boottime, remaining_ping_seconds, ping_outstanding, ping_emitted_at,
+    prewarn_emitted_for_ping_boottime, ping_attempts, auto_paused,
+    pending_idle_span_seconds, idle_since, idle_since_boottime, overtime_started,
+    last_heartbeat_ts, last_heartbeat_boottime, last_heartbeat_boot_id,
+    elapsed_at_heartbeat, state, created_at, started_at, ended_at, postpone_count,
+    source_obligation_id)
+SELECT id, day_id, title, planned_seconds, 'QUEUE_DEBT', NULL,
+    elapsed_seconds, ping_interval_seconds, prewarn_seconds, next_ping_at,
+    next_ping_boottime, remaining_ping_seconds, ping_outstanding, ping_emitted_at,
+    prewarn_emitted_for_ping_boottime, ping_attempts, auto_paused,
+    pending_idle_span_seconds, idle_since, idle_since_boottime, overtime_started,
+    last_heartbeat_ts, last_heartbeat_boottime, last_heartbeat_boot_id,
+    elapsed_at_heartbeat, state, created_at, started_at, ended_at, postpone_count,
+    source_obligation_id
+FROM block;
+DROP TABLE block;
+ALTER TABLE block_mig RENAME TO block;
+CREATE INDEX IF NOT EXISTS idx_block_day_state ON block(day_id, state);
+
+-- obligation rebuild: nullable remaining_seconds + preset_tag (§5.1)
+CREATE TABLE obligation_mig (
+  id                 TEXT PRIMARY KEY,
+  title              TEXT NOT NULL,
+  remaining_seconds  INTEGER CHECK (remaining_seconds IS NULL OR remaining_seconds > 0),
+  preset_tag         TEXT,
+  postpone_count     INTEGER NOT NULL DEFAULT 0,
+  state              TEXT NOT NULL CHECK (state IN
+      ('FLOATING','PARKED','SCHEDULED_BLOCK','SUPERSEDED','DROPPED','COMPLETED')),
+  triaged_day_id     TEXT,
+  created_at         TEXT NOT NULL,
+  resolved_at        TEXT
+);
+INSERT INTO obligation_mig (id, title, remaining_seconds, preset_tag, postpone_count,
+    state, triaged_day_id, created_at, resolved_at)
+SELECT id, title, remaining_seconds, NULL, postpone_count, state, triaged_day_id,
+       created_at, resolved_at
+FROM obligation;
+DROP TABLE obligation;
+ALTER TABLE obligation_mig RENAME TO obligation;
+
+-- §1.2 routine_template
+CREATE TABLE IF NOT EXISTS routine_template (
+  id                   TEXT PRIMARY KEY,
+  title                TEXT NOT NULL,
+  kind                 TEXT NOT NULL CHECK (kind IN ('WEEKLY','EVERY_N_DAYS')),
+  days_mask            INTEGER,
+  interval_days        INTEGER,
+  cadence_mode         TEXT NOT NULL DEFAULT 'FROM_COMPLETION'
+                       CHECK (cadence_mode IN ('FIXED_CADENCE','FROM_COMPLETION')),
+  next_due_date        TEXT,
+  anchor_basis         TEXT NOT NULL DEFAULT 'UNANCHORED'
+                       CHECK (anchor_basis IN ('UNANCHORED','CLOCK','AFTER_WAKE','WIND_DOWN')),
+  start_time_local     TEXT,
+  end_time_local       TEXT,
+  wake_offset_seconds  INTEGER,
+  duration_mode        TEXT NOT NULL DEFAULT 'TIMED'
+                       CHECK (duration_mode IN ('TIMED','OPEN_ENDED','INSTANT')),
+  planned_seconds      INTEGER,
+  ping_interval_seconds INTEGER,
+  prewarn_seconds      INTEGER,
+  window_remind_minutes INTEGER,
+  on_unfinished        TEXT NOT NULL DEFAULT 'SKIP_CLEAN'
+                       CHECK (on_unfinished IN ('QUEUE_DEBT','SKIP_CLEAN')),
+  preset_tag           TEXT,
+  enabled              INTEGER NOT NULL DEFAULT 1,
+  created_at           TEXT NOT NULL
+);
+
+-- §1.2 routine_instance — self-contained per R2 (resolved cadence columns
+-- copied at materialization); UNIQUE(template_id, day_id) is the mid-day
+-- creation idempotency guard (R9 note 2; NULLs are distinct in SQLite).
+CREATE TABLE IF NOT EXISTS routine_instance (
+  id                   TEXT PRIMARY KEY,
+  template_id          TEXT REFERENCES routine_template(id) ON DELETE SET NULL,
+  day_id               TEXT NOT NULL REFERENCES day(id),
+  title                TEXT NOT NULL,
+  anchor_basis         TEXT NOT NULL
+                       CHECK (anchor_basis IN ('UNANCHORED','CLOCK','AFTER_WAKE','WIND_DOWN')),
+  target_start_at      TEXT,
+  start_time_local     TEXT,
+  end_time_local       TEXT,
+  duration_mode        TEXT NOT NULL
+                       CHECK (duration_mode IN ('TIMED','OPEN_ENDED','INSTANT')),
+  planned_seconds      INTEGER,
+  ping_interval_seconds INTEGER,
+  prewarn_seconds      INTEGER,
+  window_remind_minutes INTEGER,
+  on_unfinished        TEXT NOT NULL CHECK (on_unfinished IN ('QUEUE_DEBT','SKIP_CLEAN')),
+  preset_tag           TEXT,
+  state                TEXT NOT NULL
+                       CHECK (state IN ('UPCOMING','STARTED','COMPLETED','SKIPPED')),
+  block_id             TEXT REFERENCES block(id),
+  window_notified_at   TEXT,
+  created_at           TEXT NOT NULL,
+  UNIQUE (template_id, day_id)
+);
+CREATE INDEX IF NOT EXISTS idx_routine_instance_day
+  ON routine_instance(day_id, state);
+CREATE INDEX IF NOT EXISTS idx_routine_instance_block
+  ON routine_instance(block_id);
+
+-- §2.2 periodic_alert (interval CHECK >= 60 is the hard floor; the full
+-- 60..86400 range is intent-level; the legacy shim keeps 900..43200)
+CREATE TABLE IF NOT EXISTS periodic_alert (
+  id                  TEXT PRIMARY KEY,
+  label               TEXT NOT NULL,
+  interval_seconds    INTEGER NOT NULL CHECK (interval_seconds >= 60),
+  active_start_local  TEXT,
+  active_end_local    TEXT,
+  next_due_at         TEXT,
+  pending_since       TEXT,
+  enabled             INTEGER NOT NULL DEFAULT 0,
+  last_ack_at         TEXT,
+  created_at          TEXT NOT NULL
+);
+
+-- §3.2 checklist_item
+CREATE TABLE IF NOT EXISTS checklist_item (
+  id          TEXT PRIMARY KEY,
+  parent_kind TEXT NOT NULL
+              CHECK (parent_kind IN ('ROUTINE_TEMPLATE','ROUTINE_INSTANCE','BLOCK','OBLIGATION')),
+  parent_id   TEXT NOT NULL,
+  label       TEXT NOT NULL,
+  scope       TEXT NOT NULL DEFAULT 'ONE_OFF' CHECK (scope IN ('RECURRING','ONE_OFF')),
+  checked     INTEGER NOT NULL DEFAULT 0,
+  sort_order  INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_checklist_parent
+  ON checklist_item(parent_kind, parent_id, sort_order);
+
+-- §5.1: migrate the v1 recurring_check row into periodic_alert (R1) and
+-- record its id as the deprecated-shim seam; retire the legacy table.
+INSERT INTO periodic_alert (id, label, interval_seconds, active_start_local,
+                            active_end_local, next_due_at, pending_since, enabled,
+                            last_ack_at, created_at)
+SELECT id, label, interval_seconds, NULL, NULL, next_due_at, NULL, enabled,
+       last_ack_at, strftime('%Y-%m-%dT%H:%M:%SZ','now')
+FROM recurring_check;
+INSERT INTO meta(key, value) SELECT 'legacy_alert_id', id FROM recurring_check LIMIT 1;
+DROP TABLE recurring_check;
+
+COMMIT;
+";
+
+// Shared column lists — keep in sync with the schema + row mappers above.
+const BLOCK_COLS: &str = "SELECT id, day_id, title, planned_seconds, on_unfinished,
+        preset_tag, elapsed_seconds, ping_interval_seconds, prewarn_seconds,
+        next_ping_at, next_ping_boottime, remaining_ping_seconds, ping_outstanding,
+        ping_emitted_at, prewarn_emitted_for_ping_boottime, ping_attempts,
+        auto_paused, pending_idle_span_seconds, idle_since, idle_since_boottime,
+        overtime_started, last_heartbeat_ts, last_heartbeat_boottime,
+        last_heartbeat_boot_id, elapsed_at_heartbeat, state, created_at,
+        started_at, ended_at, postpone_count, source_obligation_id FROM block";
+
+const OBLIGATION_COLS: &str = "SELECT id, title, remaining_seconds, preset_tag,
+        postpone_count, state, triaged_day_id, created_at, resolved_at FROM obligation";
+
+const ROUTINE_TEMPLATE_COLS: &str = "SELECT id, title, kind, days_mask, interval_days,
+        cadence_mode, next_due_date, anchor_basis, start_time_local, end_time_local,
+        wake_offset_seconds, duration_mode, planned_seconds, ping_interval_seconds,
+        prewarn_seconds, window_remind_minutes, on_unfinished, preset_tag, enabled,
+        created_at FROM routine_template";
+
+const ROUTINE_INSTANCE_COLS: &str = "SELECT id, template_id, day_id, title, anchor_basis,
+        target_start_at, start_time_local, end_time_local, duration_mode,
+        planned_seconds, ping_interval_seconds, prewarn_seconds, window_remind_minutes,
+        on_unfinished, preset_tag, state, block_id, window_notified_at, created_at
+        FROM routine_instance";
+
+const PERIODIC_ALERT_COLS: &str = "SELECT id, label, interval_seconds, active_start_local,
+        active_end_local, next_due_at, pending_since, enabled, last_ack_at, created_at
+        FROM periodic_alert";
+
+const CHECKLIST_COLS: &str = "SELECT id, parent_kind, parent_id, label, scope, checked,
+        sort_order, created_at FROM checklist_item";
 
 // -- helpers -----------------------------------------------------------------
 

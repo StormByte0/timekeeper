@@ -33,6 +33,22 @@ impl Harness {
         }
     }
 
+    /// v2: harness starting at an arbitrary wall instant (local-anchor tests
+    /// pick known weekdays/morning times; R7). Optional fixed UTC offset in
+    /// seconds east (0 = UTC).
+    pub fn new_at(start: chrono::DateTime<chrono::Utc>, tzo_offset: i32) -> Harness {
+        let clocks = Arc::new(SimClocks::new(start));
+        clocks.set_tzo_offset(tzo_offset);
+        let store = Store::open_in_memory().expect("in-memory store");
+        let engine = Engine::open(store, clocks.clone()).expect("engine open");
+        Harness {
+            engine,
+            clocks,
+            last_input: 0,
+            file: None,
+        }
+    }
+
     /// File-backed harness (crash/restart tests). DB lives under
     /// `target/test-dbs/` so it stays inside the project tree.
     pub fn new_file(tag: &str) -> Harness {

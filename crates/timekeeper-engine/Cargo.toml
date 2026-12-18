@@ -17,6 +17,10 @@ rusqlite = { workspace = true }
 libc = { workspace = true }
 
 [dev-dependencies]
+# T57 builds a genuine v1 database by hand before opening the store; the
+# version/features MUST match the main dependency so the bundled SQLite is
+# shared (same crate instance).
+rusqlite = { workspace = true }
 
 [features]
 # Dev/test escape hatch for §5.3 interval bounds (MUST NOT ship enabled;

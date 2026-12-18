@@ -235,7 +235,8 @@ fn t4_overtime_starts_once_per_crossing() {
         "one per upward crossing"
     );
     let v = h.block_view();
-    assert_eq!(v.remaining_seconds, 0);
+    // v2 §2.1: remaining_seconds is Option (untimed = null).
+    assert_eq!(v.remaining_seconds, Some(0));
 }
 
 /// T45: ACTIVE 10 s past the last heartbeat → `POSTPONE` uses `elapsed_live`
@@ -253,7 +254,7 @@ fn t45_postpone_uses_elapsed_live() {
         "postpone must use elapsed_live"
     );
     let snap = h.snapshot();
-    assert_eq!(snap.floating[0].remaining_seconds, 990);
+    assert_eq!(snap.floating[0].remaining_seconds, Some(990));
 }
 
 /// §5.5: pings are suppressed while no Day is OPEN.

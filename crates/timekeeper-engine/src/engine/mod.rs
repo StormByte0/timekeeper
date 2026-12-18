@@ -20,7 +20,7 @@ use crate::error::*;
 use crate::model::*;
 use crate::settings::Settings;
 use crate::store::Store;
-use chrono::{DateTime, Utc};
+use chrono::{Datelike, DateTime, Utc};
 use std::sync::Arc;
 
 /// §5.5 ping emission is suppressed while a ping is outstanding (§13.1).
@@ -83,9 +83,11 @@ pub struct Engine {
     /// §11: run the immediate presence check on the first tick after
     /// recovery into `PENDING_REENTRY` or `PAUSED(auto_paused)` (T42).
     pub(crate) startup_presence_check: bool,
-    pub(crate) recurring: Option<RecurringCheck>,
-    /// A passive recurring-check notice is currently outstanding (§3.6).
-    pub(crate) recurring_notice: bool,
+    /// v2 §2.2: all periodic alerts, cached in memory (sole writer ⇒ safe).
+    pub(crate) alerts: Vec<PeriodicAlert>,
+    /// v2 R1: id of the migrated v1 recurring-check row — the deprecated
+    /// `SET_RECURRING_CHECK`/`ACK_RECURRING_CHECK` shims operate on it.
+    pub(crate) legacy_alert_id: Option<String>,
 
     /// Engine → surface push queue (§10.2). Drained by the shell/CLI.
     outbox: Vec<SurfaceEvent>,
@@ -103,7 +105,8 @@ impl Engine {
     /// the outbox for surfaces.
     pub fn open(store: Store, clocks: Arc<dyn Clocks>) -> EngineResult<Engine> {
         let settings = store.load_settings()?;
-        let recurring = store.load_recurring_check()?;
+        let alerts = store.periodic_alerts()?;
+        let legacy_alert_id = store.meta_get("legacy_alert_id")?;
         let mut eng = Engine {
             store,
             clocks,
@@ -119,8 +122,8 @@ impl Engine {
             ping_response_deadline: None,
             suspend_baseline: 0,
             startup_presence_check: false,
-            recurring,
-            recurring_notice: false,
+            alerts,
+            legacy_alert_id,
             outbox: Vec::new(),
             dispatch_count: 0,
         };
@@ -468,6 +471,73 @@ impl Engine {
     }
 
     // =====================================================================
+    // Local-time helpers (v2 R7 — TK-V2-REVIEW.md)
+    // =====================================================================
+
+    /// Local calendar date of instant `t`: `(t + tz_offset)` projected onto
+    /// the civil calendar. All persisted timestamps stay UTC.
+    pub(crate) fn local_date(&self, t: DateTime<Utc>) -> chrono::NaiveDate {
+        use chrono::TimeZone;
+        let off = self.clocks.tzo_offset_seconds(t);
+        chrono::Utc
+            .timestamp_opt(t.timestamp() + off as i64, 0)
+            .unwrap()
+            .date_naive()
+    }
+
+    /// Local date as `YYYY-MM-DD`.
+    pub(crate) fn local_date_string(&self, t: DateTime<Utc>) -> String {
+        self.local_date(t).format("%Y-%m-%d").to_string()
+    }
+
+    /// `local_today` (§1.2): the local date of "now".
+    pub(crate) fn local_today(&self) -> chrono::NaiveDate {
+        self.local_date(self.now_wall())
+    }
+
+    /// WEEKLY bitmask bit for the local weekday of `t` (Mon=1 .. Sun=64).
+    pub(crate) fn local_weekday_bit(&self, t: DateTime<Utc>) -> i64 {
+        let d = self.local_date(t);
+        1i64 << (d.weekday().num_days_from_monday() as u32)
+    }
+
+    /// Resolve a *local* naive datetime to a UTC instant. Two-pass DST
+    /// handling per R7: the offset is re-checked at the candidate instant;
+    /// real zones (hour-step DST) converge in one pass, the second is a
+    /// safety net for hypothetical >1 h offsets.
+    pub(crate) fn local_naive_to_utc(&self, local: chrono::NaiveDateTime) -> DateTime<Utc> {
+        use chrono::TimeZone;
+        let target = local.and_utc().timestamp();
+        let mut est = Utc.timestamp_opt(target, 0).unwrap();
+        for _ in 0..2 {
+            let off = self.clocks.tzo_offset_seconds(est);
+            est = Utc.timestamp_opt(target - off as i64, 0).unwrap();
+        }
+        est
+    }
+
+    /// Minutes since local midnight for instant `t`.
+    pub(crate) fn local_minutes_of_day(&self, t: DateTime<Utc>) -> i64 {
+        let off = self.clocks.tzo_offset_seconds(t);
+        ((t.timestamp() + off as i64).rem_euclid(86_400)) / 60
+    }
+
+    /// Parse/validate an `HH:MM` 24h local time string to minutes of day.
+    pub(crate) fn parse_hhmm(s: &str) -> Option<i64> {
+        let mut parts = s.splitn(2, ':');
+        let (h, m) = (parts.next()?, parts.next()?);
+        if parts.next().is_some() {
+            return None;
+        }
+        let h: i64 = h.parse().ok()?;
+        let m: i64 = m.parse().ok()?;
+        if !(0..=23).contains(&h) || !(0..=59).contains(&m) {
+            return None;
+        }
+        Some(h * 60 + m)
+    }
+
+    // =====================================================================
     // Core derivations and helpers (§3.2, §3.7)
     // =====================================================================
 
@@ -557,9 +627,14 @@ impl Engine {
         self.idle_uptime_anchor = None;
     }
 
-    /// §4.2 global terminal rule (c): finalize a terminal block.
+    /// §4.2 global terminal rule (c): finalize a terminal block, assign the
+    /// terminal state, and resolve the routine-instance link (v2 §1.3).
     /// CALLER persists.
-    pub(crate) fn finish_terminal(&mut self, b: &mut Block) {
+    pub(crate) fn finish_terminal(
+        &mut self,
+        b: &mut Block,
+        terminal: BlockState,
+    ) -> EngineResult<()> {
         b.ended_at = Some(self.now_wall());
         b.next_ping_at = None;
         b.next_ping_boottime = None;
@@ -572,6 +647,8 @@ impl Engine {
         self.presence = 0;
         self.presence_anchor = None;
         self.ping_response_deadline = None;
+        b.state = terminal;
+        self.resolve_routine_link(b)
     }
 
     // =====================================================================
@@ -696,6 +773,7 @@ impl Engine {
         let idle_onset_active = self.idle_boottime_anchor.is_some()
             && matches!(&self.block, Some(b) if b.state == BlockState::Active);
         let block_view = self.block.as_ref().map(|b| {
+            let checklist = self.checklist_views(ChecklistParent::Block, &b.id);
             crate::api::block_view(
                 b,
                 elapsed_live,
@@ -703,23 +781,77 @@ impl Engine {
                 can_claim,
                 prompt_pending,
                 idle_onset_active,
+                checklist,
             )
         });
 
-        let floating: Vec<ObligationView> = self
+        let floating_raw = self
             .store
             .obligations_in_states(&[ObligationState::Floating])
-            .unwrap_or_default()
+            .unwrap_or_default();
+        let floating: Vec<ObligationView> = floating_raw
             .iter()
-            .map(obligation_view)
+            .map(|o| {
+                obligation_view(o, self.checklist_views(ChecklistParent::Obligation, &o.id))
+            })
             .collect();
-        let parked: Vec<ObligationView> = self
+        let parked_raw = self
             .store
             .obligations_in_states(&[ObligationState::Parked])
+            .unwrap_or_default();
+        let parked: Vec<ObligationView> = parked_raw
+            .iter()
+            .map(|o| {
+                obligation_view(o, self.checklist_views(ChecklistParent::Obligation, &o.id))
+            })
+            .collect();
+
+        // v2 §5.2: today's instances, all templates, all alerts.
+        let routines_today: Vec<RoutineInstanceView> = self
+            .day
+            .as_ref()
+            .map(|d| self.store.routine_instances_for_day(&d.id))
+            .unwrap_or_else(|| Ok(Vec::new()))
             .unwrap_or_default()
             .iter()
-            .map(obligation_view)
+            .map(|i| {
+                routine_instance_view(
+                    i,
+                    self.checklist_views(ChecklistParent::RoutineInstance, &i.id),
+                )
+            })
             .collect();
+        let routine_templates: Vec<RoutineTemplateView> = self
+            .store
+            .routine_templates()
+            .unwrap_or_default()
+            .iter()
+            .map(|t| {
+                routine_template_view(
+                    t,
+                    self.checklist_views(ChecklistParent::RoutineTemplate, &t.id),
+                )
+            })
+            .collect();
+        let mut alerts: Vec<AlertView> = self
+            .alerts
+            .iter()
+            .map(|a| alert_view(a, Some(a.id.as_str()) == self.legacy_alert_id.as_deref()))
+            .collect();
+        // Pending notices first (badge visibility), then enabled, then age.
+        alerts.sort_by_key(|a| {
+            (
+                !a.pending_since.is_some(),
+                !a.enabled,
+                a.id.clone(),
+            )
+        });
+        // Deprecated v1 §3.6 view over the migrated legacy row (R1).
+        let recurring_check = self
+            .alerts
+            .iter()
+            .find(|a| Some(&a.id) == self.legacy_alert_id.as_ref())
+            .map(recurring_view);
 
         let stats = DayStats {
             blocks_completed: self
@@ -752,13 +884,27 @@ impl Engine {
             floating,
             parked,
             quiet_mode: self.settings.quiet_mode,
-            recurring_check: self
-                .recurring
-                .as_ref()
-                .map(|rc| recurring_view(rc, self.recurring_notice)),
+            recurring_check,
+            routines_today,
+            routine_templates,
+            alerts,
             stats,
             settings: self.settings.to_map().into_iter().collect(),
         }
+    }
+
+    /// Checklist views for one parent (snapshot embedding, §5.2).
+    fn checklist_views(
+        &self,
+        kind: ChecklistParent,
+        id: &str,
+    ) -> Vec<ChecklistItemView> {
+        self.store
+            .checklist_items(kind, id)
+            .unwrap_or_default()
+            .iter()
+            .map(checklist_item_view)
+            .collect()
     }
 
     /// History query (§9.4): newest-first, type-filtered event log.

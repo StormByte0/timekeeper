@@ -441,7 +441,9 @@ fn post_checks(h: &mut Harness, acc: &Accountant) {
         snap.floating.len()
     );
     if let Some(b) = &snap.block {
-        assert!(b.remaining_seconds >= 0);
+        // v2 §2.1: remaining is Option (null for untimed) — the
+        // property is "never negative when present".
+        assert!(b.remaining_seconds.is_none_or(|r| r >= 0));
         // §3.2 ping triple pairing: next_ping_in present iff deadline set.
         if b.next_ping_in_seconds.is_some() {}
     }

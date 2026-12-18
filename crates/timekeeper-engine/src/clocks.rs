@@ -52,6 +52,23 @@ pub trait Clocks: Send + Sync {
     /// `NtQuerySystemInformation(SystemBootEnvironmentInformation)`).
     /// Used to detect reboots during crash recovery (§11).
     fn boot_id(&self) -> String;
+
+    /// v2 (TK-DESIGN-002 R7): local timezone offset, **seconds east of
+    /// UTC**, in effect at instant `t` (DST-aware). Used for WEEKLY weekday
+    /// evaluation, `CLOCK` anchor resolution and alert active windows.
+    /// All persisted timestamps stay UTC; local math is derived at
+    /// evaluation time only.
+    fn tzo_offset_seconds(&self, t: DateTime<Utc>) -> i32;
+}
+
+/// chrono::Local offset lookup shared by every RealClocks platform impl
+/// (TZ database on Linux/macOS, GetTimeZoneInformation on Windows).
+fn chrono_local_offset(t: DateTime<Utc>) -> i32 {
+    use chrono::Offset;
+    chrono::Local
+        .offset_from_utc_datetime(&t.naive_utc())
+        .fix()
+        .local_minus_utc()
 }
 
 // ---------------------------------------------------------------------------
@@ -101,6 +118,9 @@ mod imp {
             std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
                 .map(|s| s.trim().to_string())
                 .unwrap_or_else(|_| "unknown-boot".to_string())
+        }
+        fn tzo_offset_seconds(&self, t: DateTime<Utc>) -> i32 {
+            super::chrono_local_offset(t)
         }
     }
 }
@@ -178,6 +198,9 @@ mod imp {
             } else {
                 "unknown-boot".to_string()
             }
+        }
+        fn tzo_offset_seconds(&self, t: DateTime<Utc>) -> i32 {
+            super::chrono_local_offset(t)
         }
     }
 }
@@ -362,6 +385,9 @@ mod imp {
                 }
             }
         }
+        fn tzo_offset_seconds(&self, t: DateTime<Utc>) -> i32 {
+            super::chrono_local_offset(t)
+        }
     }
 }
 
@@ -393,6 +419,9 @@ mod imp {
         fn boot_id(&self) -> String {
             "unknown-boot".to_string()
         }
+        fn tzo_offset_seconds(&self, t: DateTime<Utc>) -> i32 {
+            super::chrono_local_offset(t)
+        }
     }
 }
 
@@ -422,6 +451,8 @@ struct SimInner {
     boottime: u64,
     boot_id: String,
     boot_counter: u32,
+    /// Fixed local offset east of UTC (R7); 0 = UTC in tests unless set.
+    tzo_offset: i32,
 }
 
 impl SimClocks {
@@ -434,8 +465,16 @@ impl SimClocks {
                 boottime: 0,
                 boot_id: "sim-boot-0".to_string(),
                 boot_counter: 0,
+                tzo_offset: 0,
             }),
         }
+    }
+
+    /// Fix the simulated local timezone offset (seconds east of UTC) —
+    /// v2 local-anchor tests (R7). DST-style jumps can be simulated by
+    /// changing it mid-test.
+    pub fn set_tzo_offset(&self, seconds: i32) {
+        self.inner.lock().unwrap().tzo_offset = seconds;
     }
 
     /// Advance all three clocks by `secs` (may be negative for wall only via
@@ -508,6 +547,9 @@ impl Clocks for SimClocks {
     }
     fn boot_id(&self) -> String {
         self.inner.lock().unwrap().boot_id.clone()
+    }
+    fn tzo_offset_seconds(&self, _t: DateTime<Utc>) -> i32 {
+        self.inner.lock().unwrap().tzo_offset
     }
 }
 

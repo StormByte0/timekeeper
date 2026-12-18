@@ -2,8 +2,8 @@
 //!
 //! Core engine for **Timekeeper**, a local, desktop-resident timekeeper for
 //! ADHD-friendly timekeeping, implemented against design spec
-//! **TK-DESIGN-001 v1.5.4** and its rationale record TK-DECISIONS-001
-//! (copied under `docs/spec/`).
+//! **TK-DESIGN-001 v1.5.4** + the v2 expansion **TK-DESIGN-002 v2.0** and
+//! the rationale record TK-DECISIONS-001 (all under `docs/spec/`).
 //!
 //! The engine is deliberately **UI-free and shell-free**:
 //!
@@ -42,7 +42,9 @@ pub use clocks::{Clocks, RealClocks, SimClocks};
 pub use engine::Engine;
 pub use error::EngineError;
 pub use model::{
-    Block, BlockState, Day, DayStatus, EventRow, Obligation, ObligationState, RecurringCheck,
+    AnchorBasis, Block, BlockState, CadenceMode, ChecklistItem, ChecklistParent, ChecklistScope,
+    Day, DayStatus, DurationMode, EventRow, InstanceState, Obligation, ObligationState,
+    OnUnfinished, PeriodicAlert, RoutineInstance, RoutineKind, RoutineTemplate,
 };
 pub use settings::Settings;
 pub use store::Store;

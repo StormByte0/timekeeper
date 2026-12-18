@@ -50,6 +50,9 @@ pub struct Settings {
     pub hotkey_focus: String,
     /// Pill show/hide chord (§9.2).
     pub hotkey_pill_toggle: String,
+    /// v2 §4.2: global quick-capture chord — opens the main window focused
+    /// on the "Add a task" input (default Ctrl/Cmd+Shift+Alt+N).
+    pub hotkey_quick_capture: String,
     /// Sound policy token interpreted by the shell ("default" | "none").
     pub ping_sound: String,
     /// Tray policy token interpreted by the shell ("always" | "on-demand").
@@ -77,6 +80,7 @@ impl Default for Settings {
             hotkey_dispatch: default_dispatch_hotkeys(),
             hotkey_focus: default_focus_hotkey(),
             hotkey_pill_toggle: default_pill_hotkey(),
+            hotkey_quick_capture: default_quick_capture_hotkey(),
             ping_sound: "default".to_string(),
             tray_behavior: "always".to_string(),
             pill_opacity: 0.9,
@@ -108,6 +112,10 @@ fn default_focus_hotkey() -> String {
 
 fn default_pill_hotkey() -> String {
     format!("{}+P", modifier_prefix())
+}
+
+fn default_quick_capture_hotkey() -> String {
+    format!("{}+N", modifier_prefix())
 }
 
 /// §5.3 per-block ping interval bounds. The `dev-bounds-bypass` feature
@@ -190,6 +198,13 @@ impl Settings {
                 }
                 next.hotkey_pill_toggle = s;
             }
+            "hotkey_quick_capture" => {
+                let s = expect_string(key, raw)?;
+                if s.trim().is_empty() {
+                    return Err(invalid_setting(format!("{key}: empty hotkey string")));
+                }
+                next.hotkey_quick_capture = s;
+            }
             "ping_sound" => {
                 let s = expect_string(key, raw)?;
                 if s != "default" && s != "none" {
@@ -244,11 +259,13 @@ impl Settings {
                 self.min_chunk, self.default_ping_interval
             )));
         }
-        // Hotkey uniqueness across all seven bindings.
-        let mut all: Vec<&str> = Vec::with_capacity(7);
+        // Hotkey uniqueness across all eight bindings (v2 adds the
+        // quick-capture chord).
+        let mut all: Vec<&str> = Vec::with_capacity(8);
         all.extend(self.hotkey_dispatch.iter().map(|s| s.as_str()));
         all.push(self.hotkey_focus.as_str());
         all.push(self.hotkey_pill_toggle.as_str());
+        all.push(self.hotkey_quick_capture.as_str());
         for i in 0..all.len() {
             for j in (i + 1)..all.len() {
                 if all[i].eq_ignore_ascii_case(all[j]) {
@@ -299,6 +316,10 @@ impl Settings {
         m.insert("hotkey_dispatch".into(), json!(self.hotkey_dispatch));
         m.insert("hotkey_focus".into(), json!(self.hotkey_focus));
         m.insert("hotkey_pill_toggle".into(), json!(self.hotkey_pill_toggle));
+        m.insert(
+            "hotkey_quick_capture".into(),
+            json!(self.hotkey_quick_capture),
+        );
         m.insert("ping_sound".into(), json!(self.ping_sound));
         m.insert("tray_behavior".into(), json!(self.tray_behavior));
         m.insert("pill_opacity".into(), json!(self.pill_opacity));

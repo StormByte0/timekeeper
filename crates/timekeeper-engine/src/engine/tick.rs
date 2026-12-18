@@ -91,23 +91,28 @@ impl Engine {
             return; // one state transition per tick keeps event order sane
         }
 
-        // -- §3.6 recurring check ----------------------------------------
-        self.tick_recurring();
-
-        // -- block state machine ------------------------------------------
-        let Some(b) = self.block.clone() else {
-            return;
-        };
-        match b.state {
-            BlockState::Active => self.tick_active(b, observed_idle),
-            BlockState::PendingReentry => self.tick_pending_reentry(b, observed_idle),
-            BlockState::Paused => self.tick_paused(b, observed_idle),
-            BlockState::Pending => {}
-            other => {
-                let e = internal(format!("terminal state {other:?} occupies the slot"));
-                self.report_error("tick", &e);
+        // -- block state machine (v2: runs BEFORE the alert/routine sweeps
+        //    so a ping cleared this tick releases held alerts this tick,
+        //    ≤ 1 s reaction — R9 note 7) -------------------------------
+        if let Some(b) = self.block.clone() {
+            match b.state {
+                BlockState::Active => self.tick_active(b, observed_idle),
+                BlockState::PendingReentry => self.tick_pending_reentry(b, observed_idle),
+                BlockState::Paused => self.tick_paused(b, observed_idle),
+                BlockState::Pending => {}
+                other => {
+                    let e = internal(format!("terminal state {other:?} occupies the slot"));
+                    self.report_error("tick", &e);
+                }
             }
         }
+
+        // -- v2 §1.3 approaching-window cues ------------------------------
+        self.tick_routine_windows();
+
+        // -- v2 §2.2 periodic alerts (replaces the v1 §3.6 recurring check;
+        //    the migrated legacy row still logs RECURRING_CHECK_DUE, R1) --
+        self.tick_alerts();
     }
 
     // =====================================================================
@@ -173,31 +178,35 @@ impl Engine {
         }
 
         // (3) Overtime upward crossing (§4.2, once per crossing — T4, T35).
+        // v2 §2.1: untimed blocks (planned_seconds = null) NEVER emit
+        // OVERTIME_STARTED.
         let b = match self.block.clone() {
             Some(b) if b.state == BlockState::Active => b,
             _ => return,
         };
-        if !b.overtime_started && self.elapsed_live() > b.planned_seconds {
-            let res = self.run_tx(true, |eng| {
-                let mut b = eng.require_slot_block()?;
-                if b.state == BlockState::Active
-                    && !b.overtime_started
-                    && eng.elapsed_live() > b.planned_seconds
-                {
-                    b.overtime_started = true;
-                    eng.persist_block(&b)?;
-                    eng.block = Some(b.clone());
-                    eng.emit(
-                        ev::OVERTIME_STARTED,
-                        Some(&b.id),
-                        json!({"elapsed_live": eng.elapsed_live(),
-                               "planned_seconds": b.planned_seconds}),
-                    )?;
+        if let Some(planned) = b.planned_seconds {
+            if !b.overtime_started && self.elapsed_live() > planned {
+                let res = self.run_tx(true, |eng| {
+                    let mut b = eng.require_slot_block()?;
+                    if b.state == BlockState::Active
+                        && !b.overtime_started
+                        && b.planned_seconds.is_some_and(|p| eng.elapsed_live() > p)
+                    {
+                        b.overtime_started = true;
+                        eng.persist_block(&b)?;
+                        eng.block = Some(b.clone());
+                        eng.emit(
+                            ev::OVERTIME_STARTED,
+                            Some(&b.id),
+                            json!({"elapsed_live": eng.elapsed_live(),
+                                   "planned_seconds": b.planned_seconds}),
+                        )?;
+                    }
+                    Ok(())
+                });
+                if let Err(e) = res {
+                    self.report_error("overtime", &e);
                 }
-                Ok(())
-            });
-            if let Err(e) = res {
-                self.report_error("overtime", &e);
             }
         }
 
@@ -345,7 +354,7 @@ impl Engine {
             let rollback = idle_delta.min(hb_delta) as i64;
             let live = eng.elapsed_live();
             b.elapsed_seconds = (live - rollback).max(0);
-            if b.elapsed_seconds < b.planned_seconds {
+            if b.planned_seconds.is_some_and(|p| b.elapsed_seconds < p) {
                 b.overtime_started = false; // T35: latch resets below planned
             }
             eng.stamp_heartbeat(&mut b, HbCase::Fixed);
@@ -775,7 +784,7 @@ impl Engine {
                         let rollback = idle_delta.min(hb_delta) as i64;
                         let live = eng.elapsed_live();
                         b.elapsed_seconds = (live - rollback).max(0);
-                        if b.elapsed_seconds < b.planned_seconds {
+                        if b.planned_seconds.is_some_and(|p| b.elapsed_seconds < p) {
                             b.overtime_started = false;
                         }
                     } else {
@@ -868,37 +877,140 @@ impl Engine {
     }
 
     // =====================================================================
-    // Recurring check (§3.6)
+    // v2 §2.2 — periodic alerts (replaces the v1 §3.6 recurring check)
     // =====================================================================
 
-    fn tick_recurring(&mut self) {
-        if self.settings.quiet_mode {
+    /// `HH:MM` window check (§2.2): active when both bounds are set;
+    /// `start > end` wraps across midnight.
+    fn alert_in_active_window(a: &PeriodicAlert, minutes_of_day: i64) -> bool {
+        let start = a.active_start_local.as_deref().and_then(Self::parse_hhmm);
+        let end = a.active_end_local.as_deref().and_then(Self::parse_hhmm);
+        match (start, end) {
+            (Some(s), Some(e)) => {
+                if s <= e {
+                    minutes_of_day >= s && minutes_of_day < e
+                } else {
+                    // Cross-midnight window (e.g. 22:00–06:00).
+                    minutes_of_day >= s || minutes_of_day < e
+                }
+            }
+            _ => true, // No window (or only one bound): always active.
+        }
+    }
+
+    /// §2.2 due sweep: fires at most one notice per alert
+    /// (`pending_since` suppresses re-emission), holds while a block ping
+    /// is outstanding, respects quiet mode and active windows. Runs AFTER
+    /// the block state machine (R9 note 7).
+    fn tick_alerts(&mut self) {
+        if self.settings.quiet_mode || self.day.is_none() {
             return;
         }
-        let Some(rc) = self.recurring.clone() else {
-            return;
-        };
-        if !rc.enabled || self.recurring_notice {
-            return;
-        }
-        // §3.6: waits while a block ping is outstanding so the two prompt
-        // kinds never collide.
+        // §2.2: never collides with an outstanding block ping — the ping
+        // holds ALERT_DUE until it clears.
         if let Some(b) = &self.block {
             if b.state == BlockState::Active && b.ping_outstanding {
                 return;
             }
         }
-        let Some(due) = rc.next_due_at else { return };
-        if self.now_wall() < due {
+        let now = self.now_wall();
+        let minutes = self.local_minutes_of_day(now);
+        let due: Vec<usize> = self
+            .alerts
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| {
+                a.enabled
+                    && a.pending_since.is_none()
+                    && a.next_due_at.is_some_and(|d| d <= now)
+            })
+            .filter(|(_, a)| Self::alert_in_active_window(a, minutes))
+            .map(|(i, _)| i)
+            .collect();
+        if due.is_empty() {
             return;
         }
         let res = self.run_tx(true, |eng| {
-            eng.recurring_notice = true;
-            let label = rc.label.clone();
-            eng.emit(ev::RECURRING_CHECK_DUE, None, json!({"label": label}))
+            let now = eng.now_wall();
+            for idx in due {
+                let (label, id) = {
+                    let a = &mut eng.alerts[idx];
+                    a.pending_since = Some(now);
+                    eng.store.update_periodic_alert(a)?;
+                    (a.label.clone(), a.id.clone())
+                };
+                // R1: the migrated v1 recurring-check row keeps logging the
+                // v1 token so the deprecated shims and v1 surfaces behave
+                // identically.
+                if Some(&id) == eng.legacy_alert_id.as_ref() {
+                    eng.emit(ev::RECURRING_CHECK_DUE, None, json!({"label": label}))?;
+                } else {
+                    eng.emit(ev::ALERT_DUE, Some(&id), json!({"label": label}))?;
+                }
+            }
+            Ok(())
         });
         if let Err(e) = res {
-            self.report_error("recurring_due", &e);
+            self.report_error("alert_due", &e);
+        }
+    }
+
+    // =====================================================================
+    // v2 §1.3 — approaching-window cue
+    // =====================================================================
+
+    /// One passive, non-focus-stealing `ROUTINE_WINDOW_APPROACHING` notice
+    /// per UPCOMING instance when `now` enters
+    /// `[target − window_remind_minutes, target]`. Suppressed in quiet mode;
+    /// a CLOCK routine whose window already passed at WAKE simply never
+    /// enters the window (no cue, silent skip at SLEEP — R9 note 3).
+    fn tick_routine_windows(&mut self) {
+        if self.settings.quiet_mode {
+            return;
+        }
+        let Some(day) = self.day.clone() else {
+            return;
+        };
+        let now = self.now_wall();
+        let instances = match self.store.routine_instances_for_day(&day.id) {
+            Ok(l) => l,
+            Err(_) => return,
+        };
+        let due: Vec<RoutineInstance> = instances
+            .into_iter()
+            .filter(|i| {
+                i.state == InstanceState::Upcoming
+                    && i.window_notified_at.is_none()
+                    && i
+                        .window_remind_minutes
+                        .is_some_and(|m| m > 0)
+                    && i
+                        .target_start_at
+                        .is_some_and(|t| {
+                            now >= t - chrono::Duration::minutes(i.window_remind_minutes.unwrap())
+                                && now <= t
+                        })
+            })
+            .collect();
+        if due.is_empty() {
+            return;
+        }
+        let res = self.run_tx(true, |eng| {
+            let now = eng.now_wall();
+            for mut inst in due {
+                inst.window_notified_at = Some(now);
+                eng.store.update_routine_instance(&inst)?;
+                eng.emit(
+                    ev::ROUTINE_WINDOW_APPROACHING,
+                    Some(&inst.id),
+                    json!({"title": inst.title, "target_start_at": inst.target_start_at,
+                           "remind_minutes": inst.window_remind_minutes}),
+                )?;
+            }
+            Ok(())
+        });
+        if let Err(e) = res {
+            self.report_error("routine_window", &e);
         }
     }
 }

@@ -19,7 +19,7 @@ fn ac4_postpone_creates_floating_obligation() {
     let snap = h.snapshot();
     assert_eq!(snap.floating.len(), 1);
     let o = &snap.floating[0];
-    assert_eq!(o.remaining_seconds, 400);
+    assert_eq!(o.remaining_seconds, Some(400));
     assert_eq!(o.state, ObligationState::Floating);
     assert!(h.has_logged("BLOCK_POSTPONED"));
     assert!(h.has_logged("OBLIGATION_CREATED"));
@@ -87,7 +87,7 @@ fn ac7_shrink_updates_and_logs() {
         "SHRINK_OBLIGATION",
         json!({"obligation_id": id, "seconds": 600}),
     );
-    assert_eq!(h.snapshot().floating[0].remaining_seconds, 600);
+    assert_eq!(h.snapshot().floating[0].remaining_seconds, Some(600));
     assert!(h.has_logged("OBLIGATION_SHRUNK"));
 }
 
@@ -104,7 +104,7 @@ fn shrink_floor_binds_to_min_chunk() {
         "SHRINK_OBLIGATION",
         json!({"obligation_id": id, "seconds": 10}),
     );
-    assert_eq!(h.snapshot().floating[0].remaining_seconds, 60);
+    assert_eq!(h.snapshot().floating[0].remaining_seconds, Some(60));
 }
 
 /// T10: floating 5 + parked 2 → SHRINK and DROP on a PARKED item succeed.
