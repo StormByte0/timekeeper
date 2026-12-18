@@ -13,6 +13,8 @@
   <div class="brand">Timekeeper</div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button class="tab" id="tab-today" type="button" role="tab" aria-selected="true" aria-controls="panel-today">Today</button>
+    <button class="tab" id="tab-routines" type="button" role="tab" aria-selected="false" aria-controls="panel-routines" tabindex="-1">Routines</button>
+    <button class="tab" id="tab-alerts" type="button" role="tab" aria-selected="false" aria-controls="panel-alerts" tabindex="-1">Alerts</button>
     <button class="tab" id="tab-history" type="button" role="tab" aria-selected="false" aria-controls="panel-history" tabindex="-1">History</button>
     <button class="tab" id="tab-settings" type="button" role="tab" aria-selected="false" aria-controls="panel-settings" tabindex="-1">Settings</button>
   </nav>
@@ -30,29 +32,103 @@
 
     <div id="triage-banner" class="banner" hidden></div>
 
-    <div id="recurring-card" class="card recurring-card" hidden></div>
+    <div id="alerts-card" class="card alerts-card" hidden></div>
+
+    <section id="routines-card" class="card routines-card" hidden>
+      <h2 class="section-title">Today&rsquo;s schedule</h2>
+      <ul id="routines-list" class="routine-list"></ul>
+    </section>
 
     <div id="block-card" class="card block-card" hidden></div>
 
-    <form id="new-block-form" class="card new-block-form" novalidate>
-      <h2 class="section-title">Start something</h2>
-      <div class="field">
-        <label for="nb-title">What are you working on?</label>
-        <input id="nb-title" type="text" maxlength="120" autocomplete="off" placeholder="e.g. draft the letter">
+    <form id="add-bar" class="card add-bar" novalidate>
+      <div class="preset-chips" role="radiogroup" aria-label="Starter presets">
+        <button type="button" class="chip chip-preset is-on" data-preset="task" aria-pressed="true">Task</button>
+        <button type="button" class="chip chip-preset" data-preset="leisure" aria-pressed="false">Leisure</button>
+        <button type="button" class="chip chip-preset" data-preset="routine" aria-pressed="false">Routine</button>
+        <button type="button" class="chip chip-preset" data-preset="alert" aria-pressed="false">Alert</button>
+        <button type="button" class="chip chip-customize" id="ab-customize" aria-expanded="false">Customize</button>
       </div>
-      <div class="field-row">
+      <div class="field">
+        <label for="ab-title" id="ab-title-label">What are you working on?</label>
+        <input id="ab-title" type="text" maxlength="120" autocomplete="off" placeholder="e.g. draft the letter">
+      </div>
+      <div class="field-row" id="ab-duration-row">
         <div class="field">
-          <label for="nb-minutes">Planned minutes</label>
-          <input id="nb-minutes" type="number" min="1" step="1" value="25" inputmode="numeric">
+          <label>Target</label>
+          <div class="chip-row" role="group" aria-label="Duration">
+            <button type="button" class="chip chip-dur" data-min="0">No limit</button>
+            <button type="button" class="chip chip-dur is-on" data-min="25">25m</button>
+            <button type="button" class="chip chip-dur" data-min="10">10m</button>
+            <button type="button" class="chip chip-dur" data-min="15">15m</button>
+            <button type="button" class="chip chip-dur" data-min="45">45m</button>
+            <button type="button" class="chip chip-dur" data-min="60">60m</button>
+            <input type="number" id="ab-minutes" min="1" step="1" value="25" inputmode="numeric" placeholder="min" aria-label="Custom minutes">
+          </div>
         </div>
-        <div class="field">
-          <label for="nb-ping">Check-in every (minutes)</label>
-          <input id="nb-ping" type="number" min="1" step="1" inputmode="numeric" placeholder="25">
-          <p class="hint" id="nb-ping-hint"></p>
+      </div>
+      <div id="ab-alert-fields" hidden>
+        <div class="field-row">
+          <div class="field">
+            <label for="ab-alert-interval">Every (minutes)</label>
+            <input id="ab-alert-interval" type="number" min="1" max="1440" step="1" value="45" inputmode="numeric">
+          </div>
+          <div class="field">
+            <label for="ab-alert-start">Active from (optional)</label>
+            <input id="ab-alert-start" type="time" step="60">
+          </div>
+          <div class="field">
+            <label for="ab-alert-end">Active until (optional)</label>
+            <input id="ab-alert-end" type="time" step="60">
+          </div>
         </div>
+      </div>
+      <div id="ab-routine-fields" hidden>
+        <div class="field-row">
+          <div class="field">
+            <label>Days</label>
+            <div class="chip-row" role="group" aria-label="Weekdays">
+              <button type="button" class="chip chip-day" data-day="1">Mon</button>
+              <button type="button" class="chip chip-day" data-day="2">Tue</button>
+              <button type="button" class="chip chip-day" data-day="4">Wed</button>
+              <button type="button" class="chip chip-day" data-day="8">Thu</button>
+              <button type="button" class="chip chip-day" data-day="16">Fri</button>
+              <button type="button" class="chip chip-day" data-day="32">Sat</button>
+              <button type="button" class="chip chip-day" data-day="64">Sun</button>
+            </div>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="ab-rt-start">Starts at (optional)</label>
+            <input id="ab-rt-start" type="time" step="60">
+          </div>
+          <div class="field">
+            <label for="ab-rt-end">Ends at (optional)</label>
+            <input id="ab-rt-end" type="time" step="60">
+          </div>
+        </div>
+      </div>
+      <div id="ab-custom-drawer" hidden>
+        <div class="field-row">
+          <div class="field">
+            <label for="ab-ping">Check-in every (minutes)</label>
+            <input id="ab-ping" type="number" min="1" step="1" inputmode="numeric" placeholder="25">
+            <p class="hint" id="nb-ping-hint"></p>
+          </div>
+          <div class="field">
+            <label for="ab-debt">If unfinished</label>
+            <select id="ab-debt">
+              <option value="QUEUE_DEBT">Keep the remainder as debt</option>
+              <option value="SKIP_CLEAN">No debt — move on</option>
+            </select>
+          </div>
+        </div>
+        <p class="hint">Re-arm on Done exists only for background alerts (the Alert preset) — every other item closes on Done.</p>
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn btn-primary" id="nb-create">Create</button>
+        <button type="submit" class="btn btn-primary" id="ab-primary">Start now</button>
+        <button type="button" class="btn" id="ab-secondary">Add to queue</button>
         <span class="hint" id="nb-note" aria-live="polite"></span>
       </div>
     </form>
@@ -67,6 +143,137 @@
       <ul id="parked-list" class="obl-list"></ul>
     </details>
 
+  </section>
+
+  <!-- Routines -->
+  <section id="panel-routines" role="tabpanel" aria-labelledby="tab-routines" hidden>
+    <div class="card" id="weekly-schedule-card">
+      <h2 class="section-title">Weekly schedule</h2>
+      <div class="week-grid" id="week-grid"></div>
+    </div>
+    <div class="card" id="everyn-card">
+      <h2 class="section-title">Every N days</h2>
+      <ul id="everyn-list" class="routine-list"></ul>
+    </div>
+    <form class="card routine-form" id="routine-form" novalidate>
+      <h2 class="section-title">New routine</h2>
+      <div class="field">
+        <label for="rf-title">Title</label>
+        <input id="rf-title" type="text" maxlength="120" autocomplete="off" placeholder="e.g. Work, Music class, Meds">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="rf-kind">Repeats</label>
+          <select id="rf-kind">
+            <option value="WEEKLY">Weekly (pick days)</option>
+            <option value="EVERY_N_DAYS">Every N days</option>
+          </select>
+        </div>
+        <div class="field" id="rf-days-field">
+          <label>Days</label>
+          <div class="chip-row" role="group" aria-label="Weekdays">
+            <button type="button" class="chip chip-day" data-day="1">Mon</button>
+            <button type="button" class="chip chip-day" data-day="2">Tue</button>
+            <button type="button" class="chip chip-day" data-day="4">Wed</button>
+            <button type="button" class="chip chip-day" data-day="8">Thu</button>
+            <button type="button" class="chip chip-day" data-day="16">Fri</button>
+            <button type="button" class="chip chip-day" data-day="32">Sat</button>
+            <button type="button" class="chip chip-day" data-day="64">Sun</button>
+          </div>
+        </div>
+        <div class="field" id="rf-interval-field" hidden>
+          <label for="rf-interval">Every N days</label>
+          <input id="rf-interval" type="number" min="1" max="365" step="1" value="3" inputmode="numeric">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="rf-anchor">Anchored to</label>
+          <select id="rf-anchor">
+            <option value="UNANCHORED">Anytime during the day</option>
+            <option value="CLOCK">Clock time</option>
+            <option value="AFTER_WAKE">After waking</option>
+            <option value="WIND_DOWN">Wind-down</option>
+          </select>
+        </div>
+        <div class="field" id="rf-clock-start-field" hidden>
+          <label for="rf-start">Starts at</label>
+          <input id="rf-start" type="time" step="60">
+        </div>
+        <div class="field" id="rf-clock-end-field" hidden>
+          <label for="rf-end">Ends at</label>
+          <input id="rf-end" type="time" step="60">
+        </div>
+        <div class="field" id="rf-offset-field" hidden>
+          <label for="rf-offset">After wake (minutes)</label>
+          <input id="rf-offset" type="number" min="0" step="1" value="30" inputmode="numeric">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="rf-duration">Duration</label>
+          <select id="rf-duration">
+            <option value="TIMED">Timed</option>
+            <option value="OPEN_ENDED">Open-ended</option>
+            <option value="INSTANT">Check-off (instant)</option>
+          </select>
+        </div>
+        <div class="field" id="rf-planned-field">
+          <label for="rf-planned">Planned minutes</label>
+          <input id="rf-planned" type="number" min="1" step="1" value="30" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="rf-debt">If missed</label>
+          <select id="rf-debt">
+            <option value="SKIP_CLEAN">No debt — skip cleanly</option>
+            <option value="QUEUE_DEBT">Keep it as debt</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary btn-sm" id="rf-create">Save routine</button>
+        <span class="hint" id="rf-note" aria-live="polite"></span>
+      </div>
+    </form>
+    <div id="routine-templates-card" class="card">
+      <h2 class="section-title">Saved routines</h2>
+      <ul id="routine-template-list" class="routine-list"></ul>
+      <p class="muted" id="routine-templates-empty" hidden>Nothing saved yet.</p>
+    </div>
+  </section>
+
+  <!-- Alerts -->
+  <section id="panel-alerts" role="tabpanel" aria-labelledby="tab-alerts" hidden>
+    <form class="card alert-form" id="alert-form" novalidate>
+      <h2 class="section-title">New periodic alert</h2>
+      <div class="field">
+        <label for="af-label">Label</label>
+        <input id="af-label" type="text" maxlength="80" autocomplete="off" placeholder="e.g. Drink water">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="af-interval">Every (minutes, 1&ndash;1440)</label>
+          <input id="af-interval" type="number" min="1" max="1440" step="1" value="45" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="af-start">Active from (optional)</label>
+          <input id="af-start" type="time" step="60">
+        </div>
+        <div class="field">
+          <label for="af-end">Active until (optional)</label>
+          <input id="af-end" type="time" step="60">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary btn-sm" id="af-create">Save alert</button>
+        <span class="hint" id="af-note" aria-live="polite"></span>
+      </div>
+    </form>
+    <div id="alerts-list-card" class="card">
+      <h2 class="section-title">Saved alerts</h2>
+      <ul id="alerts-list" class="alert-list"></ul>
+      <p class="muted" id="alerts-empty" hidden>No alerts yet.</p>
+    </div>
   </section>
 
   <!-- History -->
@@ -96,30 +303,7 @@
   <!-- Settings -->
   <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
     <div id="settings-groups"></div>
-
-    <div class="card" id="recurring-settings">
-      <h2 class="section-title">Recurring check</h2>
-      <p class="hint">A gentle periodic nudge — for example, &#8220;water&#8221;. It appears on Today until acknowledged.</p>
-      <div class="field-row">
-        <div class="field">
-          <label for="rc-enabled">Enabled</label>
-          <input id="rc-enabled" type="checkbox" role="switch">
-        </div>
-        <div class="field">
-          <label for="rc-label">Label</label>
-          <input id="rc-label" type="text" maxlength="60" autocomplete="off" placeholder="water">
-        </div>
-        <div class="field">
-          <label for="rc-minutes">Every (minutes)</label>
-          <input id="rc-minutes" type="number" min="1" max="1440" step="1" value="60" inputmode="numeric">
-        </div>
-      </div>
-      <div class="form-actions">
-        <button class="btn btn-primary btn-sm" type="button" data-act="save-recurring">Save</button>
-        <span class="ok-note" id="rc-ok" aria-live="polite" hidden></span>
-      </div>
-      <div class="form-error" id="rc-error" role="alert" hidden></div>
-    </div>
+    <p class="hint" style="margin-top:12px">Periodic nudges moved to the <strong>Alerts</strong> tab in v2.</p>
   </section>
 
 </main>
@@ -156,7 +340,12 @@
     "OBLIGATION_CREATED", "OBLIGATION_SCHEDULED", "OBLIGATION_REVERTED", "OBLIGATION_SHRUNK",
     "OBLIGATION_DROPPED", "OBLIGATION_PARKED", "OBLIGATION_PROMOTED", "OBLIGATION_SUPERSEDED",
     "TRIAGE_DISPOSED", "TRIAGE_COMPLETED", "TRIAGE_DEFERRED", "TRIAGE_REOPENED",
-    "QUIET_MODE_CHANGED", "SETTINGS_CHANGED", "RECURRING_CHECK_DUE", "RECURRING_CHECK_ACKED"
+    "QUIET_MODE_CHANGED", "SETTINGS_CHANGED", "RECURRING_CHECK_DUE", "RECURRING_CHECK_ACKED",
+    "BLOCK_UPDATED",
+    "ROUTINE_CREATED", "ROUTINE_UPDATED", "ROUTINE_DELETED", "ROUTINE_MATERIALIZED",
+    "ROUTINE_WINDOW_APPROACHING", "ROUTINE_COMPLETED", "ROUTINE_SKIPPED",
+    "ALERT_CREATED", "ALERT_UPDATED", "ALERT_DELETED", "ALERT_DUE", "ALERT_ACKED", "ALERT_SNOOZED",
+    "CHECKLIST_ITEM_ADDED", "CHECKLIST_ITEM_TOGGLED", "CHECKLIST_ITEM_DELETED"
   ];
 
   /* Browser-preview defaults; real values always come from snapshot.settings.
@@ -180,7 +369,8 @@
     tray_behavior: "always",
     hotkey_dispatch: ["Ctrl+Shift+Alt+1", "Ctrl+Shift+Alt+2", "Ctrl+Shift+Alt+3", "Ctrl+Shift+Alt+4", "Ctrl+Shift+Alt+5"],
     hotkey_focus: "Ctrl+Shift+Alt+Space",
-    hotkey_pill_toggle: "Ctrl+Shift+Alt+P"
+    hotkey_pill_toggle: "Ctrl+Shift+Alt+P",
+    hotkey_quick_capture: "Ctrl+Shift+Alt+N"
   };
 
   /* Bounds mirror the engine's clamps exactly (settings.rs `set_key`):
@@ -205,10 +395,11 @@
     { group: "Interruptions", key: "pill_opacity", label: "Pill opacity", type: "range", min: 0.2, max: 1, step: 0.05, hint: "0.2 – 1.0" },
     { group: "Hotkeys", key: "hotkey_dispatch", label: "Quick intents", type: "hotkey-array", hint: "five chords, in order: Still on it, Snooze, Pause, Postpone, Done" },
     { group: "Hotkeys", key: "hotkey_focus", label: "Focus check-in surface", type: "hotkey", hint: "chord like Ctrl+Shift+Alt+Space" },
-    { group: "Hotkeys", key: "hotkey_pill_toggle", label: "Toggle the pill", type: "hotkey", hint: "chord like Ctrl+Shift+Alt+P" }
+    { group: "Hotkeys", key: "hotkey_pill_toggle", label: "Toggle the pill", type: "hotkey", hint: "chord like Ctrl+Shift+Alt+P" },
+    { group: "Hotkeys", key: "hotkey_quick_capture", label: "Quick capture", type: "hotkey", hint: "opens this window focused on the add bar (v2)" }
   ];
 
-  var TAB_ORDER = ["today", "history", "settings"];
+  var TAB_ORDER = ["today", "routines", "alerts", "history", "settings"];
 
   /* Neutral state words — things that move on are simply "moved". */
   var STATE_WORDS = {
@@ -279,12 +470,16 @@
     everRendered = true;
     renderDayStrip();
     renderTriageBanner();
-    renderRecurring();
+    renderAlertsCard();
+    renderRoutinesToday();
     renderBlockCard();
     renderQueue();
     renderParked();
     renderQuiet();
     updatePingHint();
+    updateAddBar();
+    renderRoutinesTab();
+    renderAlertsTab();
     if (triageOpen) renderTriageRows();
     if (activeTab === "settings" && !settingsDirty) populateSettings();
     if (activeTab === "history") scheduleHistoryLoad();
@@ -337,20 +532,119 @@
     }
   }
 
-  function renderRecurring() {
-    var card = $("#recurring-card");
-    var rc = snap && snap.recurring_check;
-    if (rc && rc.notice_pending) {
-      var label = rc.label || "Check-in";
-      card.hidden = false;
-      card.setAttribute("aria-label", label + " — acknowledge");
-      card.innerHTML =
-        '<p class="recurring-line">' + TK.esc(label) +
-        ' <span class="recurring-sub muted">— a gentle nudge</span></p>' +
-        '<button class="btn btn-sm" data-act="ack-recurring">Acknowledge</button>';
-    } else {
+  /* v2 §2.2: pending alert notices on Today — calm rows with Done/Snooze.
+     The migrated v1 row keeps its "Acknowledge" wording (legacy flag). */
+  function renderAlertsCard() {
+    var card = $("#alerts-card");
+    var list = (snap && snap.alerts || []).filter(function (a) { return a.pending_since; });
+    if (!list.length) {
       card.hidden = true;
+      card.innerHTML = "";
+      return;
     }
+    card.hidden = false;
+    card.setAttribute("aria-label", "Pending nudges");
+    card.innerHTML =
+      '<p class="section-title" style="margin-bottom:6px">Nudges waiting</p>' +
+      '<ul class="pending-alert-list">' +
+      list.map(function (a) {
+        return (
+          '<li class="pending-alert-row">' +
+          '<span class="pending-alert-label">' + TK.esc(a.label) +
+          (a.legacy ? ' <span class="muted">(classic check)</span>' : "") +
+          "</span>" +
+          '<span class="pending-alert-actions">' +
+          '<button class="btn btn-primary btn-sm" data-act="ack-alert" data-id="' + TK.esc(a.id) + '">Done</button>' +
+          '<button class="btn btn-sm" data-act="snooze-alert" data-id="' + TK.esc(a.id) + '">Snooze</button>' +
+          "</span></li>"
+        );
+      }).join("") +
+      "</ul>";
+  }
+
+  /* v2 §4.2.4: Today's Schedule — UPCOMING/STARTED instances in snapshot
+     order (windowed first). Wind-down grouping per R6. */
+  function renderRoutinesToday() {
+    var card = $("#routines-card");
+    var list = (snap && snap.routines_today) || [];
+    var live = list.filter(function (i) {
+      return i.state === "UPCOMING" || i.state === "STARTED";
+    });
+    if (!live.length) {
+      card.hidden = true;
+      card.innerHTML = "";
+      return;
+    }
+    card.hidden = false;
+    var slotBusy = !!(snap && snap.block);
+    var windDown = live.filter(function (i) {
+      return i.anchor_basis === "WIND_DOWN" && !i.target_start_at;
+    });
+    var rest = live.filter(function (i) { return windDown.indexOf(i) === -1; });
+    var row = function (i) {
+      var when = "";
+      if (i.target_start_at) {
+        var d = new Date(i.target_start_at);
+        when = isNaN(d.getTime()) ? "" : " · " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      } else if (i.start_time_local) {
+        when = " · " + i.start_time_local;
+      }
+      var dur = i.duration_mode === "TIMED" && i.planned_seconds
+        ? " · " + TK.formatHuman(i.planned_seconds)
+        : i.duration_mode === "OPEN_ENDED" ? " · open" : "";
+      var actions = "";
+      if (i.state === "UPCOMING") {
+        if (i.duration_mode === "INSTANT") {
+          actions = '<button class="btn btn-primary btn-sm" data-act="complete-routine" data-id="' + TK.esc(i.id) + '">Done</button>';
+        } else {
+          actions =
+            (slotBusy
+              ? '<button class="btn btn-sm" data-act="start-routine" data-id="' + TK.esc(i.id) + '" data-switch="true">Switch now</button>'
+              : '<button class="btn btn-primary btn-sm" data-act="start-routine" data-id="' + TK.esc(i.id) + '">Start</button>') +
+            '<button class="btn btn-ghost btn-sm" data-act="skip-routine" data-id="' + TK.esc(i.id) + '">Skip</button>';
+        }
+      } else if (i.state === "STARTED") {
+        actions = '<span class="muted">in the slot</span>';
+      }
+      return (
+        '<li class="routine-row" data-ri-id="' + TK.esc(i.id) + '">' +
+        '<div class="routine-main"><span class="routine-title">' + TK.esc(i.title) + "</span>" +
+        '<span class="muted">' + TK.esc(when + dur).replace(/^ · /, "") + "</span></div>" +
+        '<div class="routine-actions">' + actions + "</div>" +
+        checklistHtml(i.checklist, "ROUTINE_INSTANCE", i.id) +
+        "</li>"
+      );
+    };
+    card.innerHTML =
+      '<h2 class="section-title">Today&rsquo;s schedule</h2>' +
+      '<ul class="routine-list">' + rest.map(row).join("") + "</ul>" +
+      (windDown.length
+        ? '<h3 class="section-title wind-down-title">Wind down</h3><ul class="routine-list">' +
+          windDown.map(row).join("") + "</ul>"
+        : "");
+  }
+
+  /* v2 §3.3: inline checklist with progress + add item input. */
+  function checklistHtml(items, parentKind, parentId) {
+    items = items || [];
+    var done = items.filter(function (c) { return c.checked; }).length;
+    var rows = items.map(function (c) {
+      return (
+        '<li class="chk-row' + (c.checked ? " is-checked" : "") + '">' +
+        '<label class="chk-label"><input type="checkbox" data-act="toggle-checklist" data-id="' + TK.esc(c.id) + '"' +
+        (c.checked ? " checked" : "") + "> " + TK.esc(c.label) + "</label>" +
+        '<button class="btn-soft chk-del" data-act="del-checklist" data-id="' + TK.esc(c.id) + '" title="Remove item">remove</button>' +
+        "</li>"
+      );
+    }).join("");
+    return (
+      '<div class="chk-list" data-parent-kind="' + TK.esc(parentKind) + '" data-parent-id="' + TK.esc(parentId) + '">' +
+      (items.length ? '<span class="chk-progress muted">' + done + "/" + items.length + "</span>" : "") +
+      "<ul>" + rows + "</ul>" +
+      '<span class="chk-add"><input type="text" class="chk-add-input" maxlength="120" placeholder="+ Add item" data-add-for="' + TK.esc(parentId) + '" data-add-kind="' + TK.esc(parentKind) + '">' +
+      '<button class="btn-soft" data-act="add-checklist" data-parent-kind="' + TK.esc(parentKind) + '" data-parent-id="' + TK.esc(parentId) + '">add</button></span>' +
+      "</div>"
+    );
   }
 
   function renderBlockCard() {
@@ -387,21 +681,34 @@
       hasPostpone &&
       b.remaining_seconds !== null && b.remaining_seconds !== undefined &&
       minChunk > 0 && b.remaining_seconds < minChunk;
-    var planned = Number(b.planned_seconds) || 0;
+    var planned = b.planned_seconds === null || b.planned_seconds === undefined
+      ? null : Number(b.planned_seconds);
+    var untimed = planned === null;
+    /* §2.1: untimed blocks show a calm open-ended chip, never fake 00:00. */
+    var planLabel = untimed
+      ? '<span class="timer-sub timer-open muted">open-ended</span>'
+      : '<span class="timer-sub" id="block-remaining">/ ' + TK.formatDur(planned) + "</span>";
+    /* §2.3: soft-budget cue on SKIP_CLEAN over plan; honest overtime on debt. */
+    var overCue = untimed ? "" : '<span class="timer-plus" id="block-plus" hidden>+</span>';
+    var extendBtn = (!untimed && b.state && !["COMPLETED", "POSTPONED", "DROPPED"].includes(b.state))
+      ? '<button class="btn btn-ghost btn-sm" data-act="extend-block" data-id="' + TK.esc(b.id) + '">+10m</button>'
+      : "";
 
     card.innerHTML =
       '<div class="block-head">' +
-      '<h2 class="block-title">' + TK.esc(b.title) + "</h2>" +
+      '<h2 class="block-title">' + TK.esc(b.title) +
+      (b.preset_tag ? ' <span class="badge badge-preset">' + TK.esc(b.preset_tag) + "</span>" : "") +
+      "</h2>" +
       '<span class="badge">' + TK.esc(STATE_WORDS[b.state] || b.state || "") + "</span>" +
       "</div>" +
       '<div class="block-timer-line">' +
       '<span class="timer-big" id="block-timer">' + TK.formatDur(b.elapsed_live) + "</span>" +
-      (planned > 0 ? '<span class="timer-sub" id="block-remaining">/ ' + TK.formatDur(planned) + "</span>" : "") +
-      '<span class="timer-plus" id="block-plus" hidden>+</span>' +
+      planLabel + overCue +
       "</div>" +
       '<p class="next-ping" id="next-ping"></p>' +
-      (actions ? '<div class="block-actions">' + actions + "</div>" : "") +
-      (showHint ? '<p class="hint postpone-hint">Postponing now will drop the remainder</p>' : "");
+      (actions ? '<div class="block-actions">' + actions + extendBtn + "</div>" : "") +
+      (showHint ? '<p class="hint postpone-hint">Postponing now will drop the remainder</p>' : "") +
+      checklistHtml(b.checklist, "BLOCK", b.id);
 
     timer.update(b);
     tick();
@@ -444,25 +751,45 @@
     }
     var st = settingsMerged();
     var shrinkDefault = Math.max(1, Math.round((Number(st.shrink_target) || 600) / 60));
+    var slotBusy = !!(snap && snap.block);
     ul.innerHTML = list.map(function (o) {
       var nudge = o.repetition_flag
         ? '<div class="obl-nudge">Moved a few times — ' +
           '<button class="btn-soft" data-act="nudge-shrink" data-id="' + TK.esc(o.id) + '">Shrink to 10m</button>' +
           '<button class="btn-soft" data-act="let-go" data-id="' + TK.esc(o.id) + '">Let it go</button></div>'
         : "";
+      var untimed = o.remaining_seconds === null || o.remaining_seconds === undefined;
+      /* §4.2.4: Start when the slot is free, Switch now when occupied — one
+         click either way. Edit opens the inline title/target editor. */
+      var startSwitch = slotBusy
+        ? '<button class="btn btn-sm" data-act="switch-to-obligation" data-id="' + TK.esc(o.id) + '">Switch now</button>'
+        : '<button class="btn btn-primary btn-sm" data-act="start-obligation" data-id="' + TK.esc(o.id) + '">Start</button>';
+      var shrink = untimed
+        ? ""
+        : '<span class="shrink-inline">' +
+          '<input type="number" class="shrink-min" min="1" step="1" value="' + shrinkDefault + '" data-oi="shrink-' + TK.esc(o.id) + '" aria-label="Shrink ' + TK.esc(o.title) + ' to this many minutes">' +
+          '<button class="btn btn-sm" data-act="shrink" data-id="' + TK.esc(o.id) + '">Shrink</button>' +
+          "</span>";
       return (
         '<li class="obl-row" data-ob-id="' + TK.esc(o.id) + '">' +
         '<div class="obl-main"><span class="obl-title">' + TK.esc(o.title) + "</span>" +
-        '<span class="obl-remaining">' + TK.formatHuman(remSeconds(o)) + "</span></div>" +
+        '<span class="obl-remaining">' +
+        (untimed ? '<span class="muted">untimed</span>' : TK.formatHuman(remSeconds(o))) +
+        "</span></div>" +
         nudge +
         '<div class="obl-actions">' +
-        '<button class="btn btn-sm" data-act="schedule" data-id="' + TK.esc(o.id) + '">Schedule</button>' +
-        '<span class="shrink-inline">' +
-        '<input type="number" class="shrink-min" min="1" step="1" value="' + shrinkDefault + '" data-oi="shrink-' + TK.esc(o.id) + '" aria-label="Shrink ' + TK.esc(o.title) + ' to this many minutes">' +
-        '<button class="btn btn-sm" data-act="shrink" data-id="' + TK.esc(o.id) + '">Shrink</button>' +
-        "</span>" +
+        startSwitch +
+        '<button class="btn btn-sm" data-act="edit-obligation" data-id="' + TK.esc(o.id) + '">Edit</button>' +
+        shrink +
         '<button class="btn btn-ghost btn-sm" data-act="drop" data-id="' + TK.esc(o.id) + '">Drop</button>' +
-        "</div></li>"
+        "</div>" +
+        '<div class="obl-editor" data-editor-for="' + TK.esc(o.id) + '" hidden>' +
+        '<input type="text" class="edit-title" maxlength="120" value="' + TK.esc(o.title) + '" aria-label="Title">' +
+        '<input type="number" class="edit-minutes" min="1" step="1" placeholder="min" aria-label="Minutes (blank = untimed)">' +
+        '<button class="btn btn-primary btn-sm" data-act="save-obligation" data-id="' + TK.esc(o.id) + '">Save</button>' +
+        "</div>" +
+        checklistHtml(o.checklist, "OBLIGATION", o.id) +
+        "</li>"
       );
     }).join("");
     restoreInputs(ul, cap);
@@ -478,7 +805,11 @@
             '<li class="obl-row" data-ob-id="' + TK.esc(o.id) + '">' +
             '<div class="obl-main"><span class="obl-title">' + TK.esc(o.title) + "</span>" +
             '<span class="obl-remaining">' + TK.formatHuman(remSeconds(o)) + "</span></div>" +
-            '<div class="obl-actions"><button class="btn btn-sm" data-act="promote" data-id="' + TK.esc(o.id) + '">Promote</button></div>' +
+            '<div class="obl-actions">' +
+            (slotBusy
+              ? '<button class="btn btn-sm" data-act="switch-to-obligation" data-id="' + TK.esc(o.id) + '">Switch now</button>'
+              : '<button class="btn btn-sm" data-act="start-obligation" data-id="' + TK.esc(o.id) + '">Start</button>') +
+            '<button class="btn btn-sm" data-act="promote" data-id="' + TK.esc(o.id) + '">Promote</button></div>' +
             "</li>"
           );
         }).join("")
@@ -494,7 +825,7 @@
   function updatePingHint() {
     var st = settingsMerged();
     var defMin = Math.max(1, Math.round((Number(st.default_ping_interval) || 1500) / 60));
-    $("#nb-ping").placeholder = String(defMin);
+    $("#ab-ping").placeholder = String(defMin);
     $("#nb-ping-hint").textContent =
       "Optional — leave blank to use your default of " + defMin +
       " minutes. Anything outside 1–120 minutes is gently adjusted.";
@@ -640,6 +971,409 @@
   TK.onEvent("TRIAGE_REOPENED", onTriageSignal);
   TK.onBlockTick(handleBlockPayload);
 
+  /* ---------------- v2: Routines tab ---------------- */
+
+  var DAY_NAMES = { 1: "Mon", 2: "Tue", 4: "Wed", 8: "Thu", 16: "Fri", 32: "Sat", 64: "Sun" };
+
+  function anchorLabel(t) {
+    switch (t.anchor_basis) {
+      case "CLOCK": return (t.start_time_local || "?") + (t.end_time_local ? "–" + t.end_time_local : "");
+      case "AFTER_WAKE": return "+" + TK.formatHuman(t.wake_offset_seconds || 0) + " after wake";
+      case "WIND_DOWN": return t.wake_offset_seconds === null || t.wake_offset_seconds === undefined
+        ? "wind-down" : "+" + TK.formatHuman(t.wake_offset_seconds) + " wind-down";
+      default: return "anytime";
+    }
+  }
+
+  function renderRoutinesTab() {
+    var templates = (snap && snap.routine_templates) || [];
+    var weekly = templates.filter(function (t) { return t.kind === "WEEKLY"; });
+    var everyN = templates.filter(function (t) { return t.kind === "EVERY_N_DAYS"; });
+
+    /* Weekly grid: Mon..Sun columns. */
+    var grid = $("#week-grid");
+    var days = [1, 2, 4, 8, 16, 32, 64];
+    grid.innerHTML = days.map(function (d) {
+      var cells = weekly
+        .filter(function (t) { return (t.days_mask & d) !== 0; })
+        .map(function (t) {
+          return '<div class="week-cell' + (t.enabled ? "" : " is-off") + '">' +
+            TK.esc(t.title) +
+            (t.anchor_basis !== "UNANCHORED"
+              ? ' <span class="muted">' + TK.esc(anchorLabel(t)) + "</span>"
+              : "") +
+            "</div>";
+        }).join("");
+      return (
+        '<div class="week-col"><h3 class="week-day">' + DAY_NAMES[d] + "</h3>" +
+        (cells || '<div class="week-cell week-empty muted">—</div>') +
+        "</div>"
+      );
+    }).join("");
+
+    /* Every-N table. */
+    var en = $("#everyn-list");
+    en.innerHTML = everyN.map(function (t) {
+      return (
+        '<li class="routine-row" data-rt-id="' + TK.esc(t.id) + '">' +
+        '<div class="routine-main"><span class="routine-title">' + TK.esc(t.title) + "</span>" +
+        '<span class="muted">every ' + t.interval_days + " days · " +
+        (t.cadence_mode === "FIXED_CADENCE" ? "fixed" : "from completion") +
+        (t.next_due_date ? " · next " + TK.esc(t.next_due_date) : "") +
+        "</span></div>" + templateRowActions(t) + "</li>"
+      );
+    }).join("") || '<li class="obl-empty muted">Nothing here yet.</li>';
+
+    /* Saved templates list with checklist management. */
+    var listEl = $("#routine-template-list");
+    $("#routine-templates-empty").hidden = templates.length > 0;
+    listEl.innerHTML = templates.map(function (t) {
+      return (
+        '<li class="routine-row" data-rt-id="' + TK.esc(t.id) + '">' +
+        '<div class="routine-main"><span class="routine-title">' + TK.esc(t.title) + "</span>" +
+        '<span class="muted">' +
+        (t.kind === "WEEKLY"
+          ? days.filter(function (d) { return (t.days_mask & d) !== 0; })
+              .map(function (d) { return DAY_NAMES[d]; }).join(" ")
+          : "every " + t.interval_days + "d") +
+        " · " + TK.esc(anchorLabel(t)) +
+        " · " + (t.duration_mode === "TIMED" ? TK.formatHuman(t.planned_seconds || 0)
+                 : t.duration_mode === "INSTANT" ? "check-off" : "open") +
+        " · " + (t.on_unfinished === "QUEUE_DEBT" ? "keeps debt" : "no debt") +
+        "</span></div>" +
+        templateRowActions(t) +
+        checklistHtml(t.checklist, "ROUTINE_TEMPLATE", t.id) +
+        '<div class="chk-scope-row">' +
+        '<button class="btn-soft" data-act="add-checklist" data-parent-kind="ROUTINE_TEMPLATE" data-parent-id="' + TK.esc(t.id) + '" data-scope="RECURRING">+ Every time</button>' +
+        '<button class="btn-soft" data-act="add-checklist" data-parent-kind="ROUTINE_TEMPLATE" data-parent-id="' + TK.esc(t.id) + '" data-scope="ONE_OFF">+ Next time only</button>' +
+        "</div>" +
+        "</li>"
+      );
+    }).join("");
+  }
+
+  function templateRowActions(t) {
+    return (
+      '<div class="routine-actions">' +
+      '<button class="btn btn-sm" data-act="toggle-template" data-id="' + TK.esc(t.id) + '" data-enabled="' + (t.enabled ? "false" : "true") + '">' +
+      (t.enabled ? "Pause" : "Enable") + "</button>" +
+      '<button class="btn btn-ghost btn-sm" data-act="delete-template" data-id="' + TK.esc(t.id) + '">Delete</button>' +
+      "</div>"
+    );
+  }
+
+  /* ---------------- v2: Alerts tab ---------------- */
+
+  function renderAlertsTab() {
+    var alerts = (snap && snap.alerts) || [];
+    var ul = $("#alerts-list");
+    $("#alerts-empty").hidden = alerts.length > 0;
+    ul.innerHTML = alerts.map(function (a) {
+      var window = a.active_start_local && a.active_end_local
+        ? ' <span class="muted">' + TK.esc(a.active_start_local) + "–" + TK.esc(a.active_end_local) + "</span>"
+        : "";
+      return (
+        '<li class="alert-row" data-alert-id="' + TK.esc(a.id) + '">' +
+        '<div class="alert-main"><span class="alert-title">' + TK.esc(a.label) + "</span>" +
+        '<span class="muted">every ' + TK.formatHuman(a.interval_seconds) + window +
+        (a.legacy ? " · classic check" : "") +
+        (a.pending_since ? " · <strong>waiting</strong>" : "") +
+        "</span></div>" +
+        '<div class="alert-actions">' +
+        (a.pending_since
+          ? '<button class="btn btn-primary btn-sm" data-act="ack-alert" data-id="' + TK.esc(a.id) + '">Done</button>' +
+            '<button class="btn btn-sm" data-act="snooze-alert" data-id="' + TK.esc(a.id) + '">Snooze</button>'
+          : "") +
+        '<button class="btn btn-sm" data-act="toggle-alert" data-id="' + TK.esc(a.id) + '" data-enabled="' + (a.enabled ? "false" : "true") + '">' +
+        (a.enabled ? "Pause" : "Enable") + "</button>" +
+        (a.legacy ? "" : '<button class="btn btn-ghost btn-sm" data-act="delete-alert" data-id="' + TK.esc(a.id) + '">Delete</button>') +
+        "</div></li>"
+      );
+    }).join("");
+  }
+
+  /* ---------------- v2: Add-bar ---------------- */
+
+  var addState = { preset: "task", minutes: 25, noLimit: false };
+
+  function addBarMode() {
+    return addState.preset;
+  }
+
+  function updateAddBar() {
+    /* Snapshot-independent: preset visibility must apply even before the
+       first snapshot lands (and in plain-browser previews). Only the
+       slot-dependent button wording reads snap. */
+    var slotBusy = !!(snap && snap.block);
+    var mode = addBarMode();
+    var isAlert = mode === "alert";
+    var isRoutine = mode === "routine";
+    $("#ab-alert-fields").hidden = !isAlert;
+    $("#ab-routine-fields").hidden = !isRoutine;
+    $("#ab-duration-row").hidden = isAlert;
+    $("#ab-title-label").textContent = isAlert
+      ? "What should it say?"
+      : isRoutine ? "Routine name" : "What are you working on?";
+    $("#ab-title").placeholder = isAlert
+      ? "e.g. Drink water"
+      : isRoutine ? "e.g. Music class" : "e.g. draft the letter";
+    var primary = $("#ab-primary");
+    var secondary = $("#ab-secondary");
+    if (isAlert) {
+      primary.textContent = "Save alert";
+      secondary.hidden = true;
+    } else if (isRoutine) {
+      primary.textContent = "Save routine";
+      secondary.hidden = true;
+    } else if (slotBusy) {
+      /* §4.2.1: occupied slot — capture queues; switch resolves current. */
+      primary.textContent = "Add to queue";
+      secondary.hidden = false;
+      secondary.textContent = "Switch now";
+    } else {
+      primary.textContent = "Start now";
+      secondary.hidden = false;
+      secondary.textContent = "Add to queue";
+    }
+  }
+
+  document.addEventListener("click", function (e) {
+    var chip = e.target.closest ? e.target.closest(".chip-preset") : null;
+    if (chip) {
+      $$(".chip-preset").forEach(function (c) {
+        c.classList.toggle("is-on", c === chip);
+        c.setAttribute("aria-pressed", c === chip ? "true" : "false");
+      });
+      addState.preset = chip.getAttribute("data-preset");
+      if (addState.preset === "leisure") {
+        /* Leisure: open-ended, no debt (§0.5 starter traits). */
+        $("#ab-debt").value = "SKIP_CLEAN";
+        selectDurationChip(document.querySelector('.chip-dur[data-min="0"]'));
+      } else if (addState.preset === "task") {
+        $("#ab-debt").value = "QUEUE_DEBT";
+        if (addState.noLimit || !$("#ab-minutes").value) {
+          selectDurationChip(document.querySelector('.chip-dur[data-min="25"]'));
+        }
+      }
+      updateAddBar();
+      return;
+    }
+    chip = e.target.closest ? e.target.closest(".chip-dur") : null;
+    if (chip) {
+      selectDurationChip(chip);
+      return;
+    }
+    chip = e.target.closest ? e.target.closest(".chip-day") : null;
+    if (chip) {
+      chip.classList.toggle("is-on");
+      return;
+    }
+    if (e.target.closest && e.target.closest("#ab-customize")) {
+      var drawer = $("#ab-custom-drawer");
+      drawer.hidden = !drawer.hidden;
+      $("#ab-customize").setAttribute("aria-expanded", drawer.hidden ? "false" : "true");
+    }
+  });
+
+  function selectDurationChip(chip) {
+    $$(".chip-dur").forEach(function (c) {
+      var on = chip ? c === chip : false;
+      c.classList.toggle("is-on", on);
+    });
+    if (chip) {
+      var m = Number(chip.getAttribute("data-min"));
+      addState.noLimit = m === 0;
+      $("#ab-minutes").value = addState.noLimit ? "" : m > 0 ? m : "";
+    }
+  }
+
+  $("#ab-minutes").addEventListener("input", function () {
+    var v = String(this.value || "").trim();
+    if (v !== "") {
+      addState.noLimit = false;
+      $$(".chip-dur").forEach(function (c) {
+        c.classList.toggle("is-on", Number(c.getAttribute("data-min")) === Number(v));
+      });
+    }
+  });
+
+  function collectDays(sel) {
+    var mask = 0;
+    $$(sel + " .chip-day.is-on").forEach(function (c) {
+      mask |= Number(c.getAttribute("data-day"));
+    });
+    return mask;
+  }
+
+  function hhmmOrNull(el) {
+    var v = el.value;
+    return v && /^\d{2}:\d{2}$/.test(v) ? v : null;
+  }
+
+  function submitAddBar(isSecondary) {
+    var note = $("#nb-note");
+    note.textContent = "";
+    var title = $("#ab-title").value.trim();
+    if (!title) {
+      note.textContent = "Give it a name first — anything works.";
+      $("#ab-title").focus();
+      return;
+    }
+    var mode = addBarMode();
+
+    /* ---- Alert preset: CREATE_ALERT (never touches the slot) ---- */
+    if (mode === "alert") {
+      var minutes = Number($("#ab-alert-interval").value) || 45;
+      TK.dispatch("CREATE_ALERT", {
+        label: title,
+        interval_seconds: Math.min(86400, Math.max(60, Math.round(minutes * 60))),
+        active_start_local: hhmmOrNull($("#ab-alert-start")),
+        active_end_local: hhmmOrNull($("#ab-alert-end"))
+      }).then(function (r) {
+        if (r.ok) {
+          $("#ab-title").value = "";
+          note.textContent = "Saved — it will nudge you.";
+          scheduleRefresh();
+          activateTab("alerts");
+        } else {
+          note.textContent = (r.error && r.error.message) || "Couldn\u2019t save alert.";
+        }
+        setTimeout(function () { note.textContent = ""; }, 4000);
+      });
+      return;
+    }
+
+    /* ---- Routine preset: CREATE_ROUTINE ---- */
+    if (mode === "routine") {
+      var mask = collectDays("#ab-routine-fields");
+      if (!mask) {
+        note.textContent = "Pick at least one day.";
+        return;
+      }
+      var start = hhmmOrNull($("#ab-rt-start"));
+      var end = hhmmOrNull($("#ab-rt-end"));
+      var payload = {
+        title: title,
+        kind: "WEEKLY",
+        days_mask: mask,
+        anchor_basis: start ? "CLOCK" : "UNANCHORED",
+        start_time_local: start,
+        end_time_local: end,
+        on_unfinished: $("#ab-debt").value === "QUEUE_DEBT" ? "QUEUE_DEBT" : "SKIP_CLEAN"
+      };
+      if (addState.noLimit) {
+        payload.duration_mode = "OPEN_ENDED";
+      } else if (!(start && end)) {
+        var m = Number($("#ab-minutes").value);
+        if (isFinite(m) && m >= 1) {
+          payload.duration_mode = "TIMED";
+          payload.planned_seconds = Math.round(m) * 60;
+        }
+      }
+      TK.dispatch("CREATE_ROUTINE", payload).then(function (r) {
+        if (r.ok) {
+          $("#ab-title").value = "";
+          note.textContent = "Routine saved.";
+          scheduleRefresh();
+          activateTab("routines");
+        } else {
+          note.textContent = (r.error && r.error.message) || "Couldn\u2019t save routine.";
+        }
+        setTimeout(function () { note.textContent = ""; }, 4000);
+      });
+      return;
+    }
+
+    /* ---- Task / Leisure: block or queue item ---- */
+    var planned = null;
+    if (!addState.noLimit) {
+      var mins = Number($("#ab-minutes").value);
+      if (!isFinite(mins) || mins < 1) {
+        note.textContent = "Pick a target (or choose No limit).";
+        return;
+      }
+      planned = Math.round(mins) * 60;
+    }
+
+    var pingRaw = String($("#ab-ping").value || "").trim();
+    var customPing = null;
+    if (pingRaw !== "") {
+      var pm = Number(pingRaw);
+      if (isFinite(pm) && pm > 0) {
+        customPing = Math.min(7200, Math.max(60, Math.round(pm * 60)));
+      }
+    }
+    var onUnfinished = $("#ab-debt").value === "SKIP_CLEAN" ? "SKIP_CLEAN" : "QUEUE_DEBT";
+    var presetTag = mode === "leisure" ? "leisure" : "task";
+    var slotBusy = !!(snap && snap.block);
+
+    var doQueue = function () {
+      TK.dispatch("CREATE_OBLIGATION", {
+        title: title,
+        planned_seconds: planned,
+        preset_tag: presetTag
+      }).then(function (r) {
+        if (r.ok) {
+          $("#ab-title").value = "";
+          note.textContent = "Queued — it keeps for later.";
+          scheduleRefresh();
+        } else {
+          note.textContent = (r.error && r.error.message) || "Couldn\u2019t add to queue.";
+        }
+        setTimeout(function () { note.textContent = ""; }, 4000);
+      });
+    };
+
+    /* Slot empty: primary = Start now, secondary = Add to queue.
+       Slot busy:  primary = Add to queue, secondary = Switch now. */
+    var wantStart = slotBusy ? isSecondary : !isSecondary;
+    if (wantStart) {
+      var blkPayload = {
+        title: title,
+        planned_seconds: planned,
+        on_unfinished: onUnfinished,
+        preset_tag: presetTag
+      };
+      if (customPing !== null) blkPayload.ping_interval_seconds = customPing;
+      TK.dispatch(slotBusy ? "SWITCH_TO_BLOCK" : "CREATE_AND_START_BLOCK", blkPayload).then(function (r) {
+        if (r.ok) {
+          $("#ab-title").value = "";
+          note.textContent = slotBusy ? "Switched." : "On it.";
+          scheduleRefresh();
+        } else {
+          note.textContent = (r.error && r.error.message) || "Couldn\u2019t start block.";
+        }
+        setTimeout(function () { note.textContent = ""; }, 4000);
+      });
+    } else {
+      doQueue();
+    }
+  }
+
+  $("#add-bar").addEventListener("submit", function (e) {
+    e.preventDefault();
+    submitAddBar(false);
+  });
+  $("#ab-secondary").addEventListener("click", function () {
+    var mode = addBarMode();
+    if (mode === "task" || mode === "leisure") submitAddBar(true);
+  });
+
+  /* ---------------- quick capture (v2 §4.2) ---------------- */
+
+  (function wireQuickCapture() {
+    var t = window.__TAURI__;
+    if (t && t.event && typeof t.event.listen === "function") {
+      try {
+        t.event.listen("tk://quick_capture", function () {
+          activateTab("today");
+          var inp = $("#ab-title");
+          if (inp) inp.focus();
+        });
+      } catch (e) { /* plain-browser preview */ }
+    }
+  })();
+
   /* ---------------- tabs ---------------- */
 
   function activateTab(name) {
@@ -654,6 +1388,7 @@
     });
     if (name === "history") loadHistory();
     if (name === "settings" && !settingsDirty) populateSettings();
+    if (name === "routines" || name === "alerts" || name === "today") scheduleRefresh();
   }
 
   TAB_ORDER.forEach(function (n) {
@@ -728,71 +1463,265 @@
         TK.dispatch("SET_QUIET_MODE", { enabled: !(snap && snap.quiet_mode) }).then(done);
         break;
       case "save-group": saveGroup(btn.getAttribute("data-group"), btn); break;
-      case "save-recurring": saveRecurring(); break;
+
+      /* ---------------- v2 ---------------- */
+      case "ack-alert": TK.dispatch("ACK_ALERT", { alert_id: id }).then(done); break;
+      case "snooze-alert": TK.dispatch("SNOOZE_ALERT", { alert_id: id }).then(done); break;
+      case "toggle-alert":
+        TK.dispatch("UPDATE_ALERT", {
+          alert_id: id,
+          enabled: btn.getAttribute("data-enabled") === "true"
+        }).then(done);
+        break;
+      case "delete-alert": TK.dispatch("DELETE_ALERT", { alert_id: id }).then(done); break;
+      case "start-routine":
+        TK.dispatch("START_ROUTINE", {
+          instance_id: id,
+          switch_if_occupied: btn.getAttribute("data-switch") === "true"
+        }).then(done);
+        break;
+      case "complete-routine": TK.dispatch("COMPLETE_ROUTINE", { instance_id: id }).then(done); break;
+      case "skip-routine": TK.dispatch("SKIP_ROUTINE", { instance_id: id }).then(done); break;
+      case "extend-block":
+        TK.dispatch("EXTEND_BLOCK", { block_id: id, delta_seconds: 600 }).then(done);
+        break;
+      case "start-obligation":
+        TK.dispatch("SCHEDULE_OBLIGATION", { obligation_id: id }).then(function (r) {
+          if (r.ok) TK.dispatch("START_BLOCK", { block_id: pickBlockId(r.ack) }).then(done);
+        });
+        break;
+      case "switch-to-obligation":
+        TK.dispatch("SWITCH_TO_OBLIGATION", { obligation_id: id }).then(done);
+        break;
+      case "edit-obligation": {
+        var row = btn.closest("[data-ob-id]");
+        var editor = row ? row.querySelector("[data-editor-for]") : null;
+        if (editor) editor.hidden = !editor.hidden;
+        break;
+      }
+      case "save-obligation": {
+        var row2 = btn.closest("[data-ob-id]");
+        var tIn = row2 ? row2.querySelector(".edit-title") : null;
+        var mIn = row2 ? row2.querySelector(".edit-minutes") : null;
+        var payload = { obligation_id: id };
+        if (tIn && tIn.value.trim()) payload.title = tIn.value.trim();
+        if (mIn) {
+          var mv = Number(mIn.value);
+          payload.remaining_seconds = isFinite(mv) && mv >= 1 ? Math.round(mv) * 60 : null;
+        } else {
+          payload.remaining_seconds = null;
+        }
+        TK.dispatch("UPDATE_OBLIGATION", payload).then(function (r) {
+          if (r.ok) {
+            var ed = row2 ? row2.querySelector("[data-editor-for]") : null;
+            if (ed) ed.hidden = true;
+            scheduleRefresh();
+          }
+        });
+        break;
+      }
+      case "add-checklist": {
+        var kind = btn.getAttribute("data-parent-kind");
+        var pid = btn.getAttribute("data-parent-id");
+        var scope = btn.getAttribute("data-scope");
+        var host = btn.closest ? btn.closest("." + (kind === "ROUTINE_TEMPLATE" ? "routine-row" : "chk-list")) : null;
+        var inputEl = host
+          ? (host.querySelector('.chk-add-input[data-add-for="' + pid + '"]') ||
+             host.querySelector(".chk-add-input"))
+          : document.querySelector('.chk-add-input[data-add-for="' + pid + '"]');
+        var label = inputEl ? inputEl.value.trim() : "";
+        if (!label) {
+          if (inputEl) inputEl.focus();
+          break;
+        }
+        var p = { parent_kind: kind, parent_id: pid, label: label };
+        if (scope === "RECURRING" || scope === "ONE_OFF") p.scope = scope;
+        TK.dispatch("ADD_CHECKLIST_ITEM", p).then(function (r) {
+          if (r.ok) {
+            if (inputEl) inputEl.value = "";
+            scheduleRefresh();
+          }
+        });
+        break;
+      }
+      case "del-checklist":
+        TK.dispatch("DELETE_CHECKLIST_ITEM", { item_id: id }).then(done);
+        break;
+      case "toggle-template":
+        TK.dispatch("UPDATE_ROUTINE", {
+          template_id: id,
+          enabled: btn.getAttribute("data-enabled") === "true"
+        }).then(done);
+        break;
+      case "delete-template":
+        TK.dispatch("DELETE_ROUTINE", { template_id: id }).then(done);
+        break;
     }
+  });
+
+  /* checkbox change for checklist toggles (click fires before state flips) */
+  document.addEventListener("change", function (e) {
+    var inp = e.target;
+    if (!inp || !inp.matches || !inp.matches('input[data-act="toggle-checklist"]')) return;
+    TK.dispatch("TOGGLE_CHECKLIST_ITEM", {
+      item_id: inp.getAttribute("data-id"),
+      checked: inp.checked
+    }).then(function (r) { if (r.ok) scheduleRefresh(); });
+  });
+
+  /* Enter in checklist add inputs */
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || !e.target.matches || !e.target.matches(".chk-add-input")) return;
+    e.preventDefault();
+    var addBtn = e.target.closest(".chk-list").querySelector('[data-act="add-checklist"]');
+    if (addBtn) addBtn.click();
   });
 
   /* ---------------- new block form ---------------- */
 
-  $("#new-block-form").addEventListener("submit", function (e) {
-    e.preventDefault();
-    var note = $("#nb-note");
-    note.textContent = "";
-    var title = $("#nb-title").value.trim();
-    var minutes = Number($("#nb-minutes").value);
-    if (!title) {
-      note.textContent = "Give it a name first — anything works.";
-      $("#nb-title").focus();
-      return;
-    }
-    if (!isFinite(minutes) || minutes < 1) {
-      note.textContent = "Planned minutes: at least 1, please.";
-      $("#nb-minutes").focus();
-      return;
-    }
+  
+  /* ---------------- v2: Routines + Alerts forms ---------------- */
 
-    var pingRaw = String($("#nb-ping").value || "").trim();
-    var defaultPingSec = Number(settingsMerged().default_ping_interval) || 1500;
-    var customPing = null;
-    if (pingRaw !== "") {
-      var pm = Number(pingRaw);
-      if (isFinite(pm) && pm > 0) {
-        var sec = Math.min(7200, Math.max(60, Math.round(pm * 60)));
-        if (sec !== defaultPingSec) customPing = sec;
+  $("#rf-kind").addEventListener("change", function () {
+    var weekly = this.value === "WEEKLY";
+    $("#rf-days-field").hidden = !weekly;
+    $("#rf-interval-field").hidden = weekly;
+  });
+
+  $("#rf-anchor").addEventListener("change", function () {
+    var a = this.value;
+    $("#rf-clock-start-field").hidden = a !== "CLOCK";
+    $("#rf-clock-end-field").hidden = a !== "CLOCK";
+    $("#rf-offset-field").hidden = !(a === "AFTER_WAKE" || a === "WIND_DOWN");
+    var offEl = $("#rf-offset");
+    if (a === "WIND_DOWN") {
+      offEl.value = "";
+      offEl.placeholder = "optional (blank = wind-down section)";
+    } else if (a === "AFTER_WAKE") {
+      offEl.placeholder = "30";
+      if (!offEl.value) offEl.value = "30";
+    }
+  });
+
+  $("#rf-duration").addEventListener("change", function () {
+    $("#rf-planned-field").hidden = this.value !== "TIMED";
+  });
+
+  $("#routine-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var note = $("#rf-note");
+    note.textContent = "";
+    var title = $("#rf-title").value.trim();
+    if (!title) {
+      note.textContent = "Give it a name first.";
+      return;
+    }
+    var kind = $("#rf-kind").value;
+    var anchor = $("#rf-anchor").value;
+    var payload = {
+      title: title,
+      kind: kind,
+      anchor_basis: anchor,
+      on_unfinished: $("#rf-debt").value === "QUEUE_DEBT" ? "QUEUE_DEBT" : "SKIP_CLEAN"
+    };
+    if (kind === "WEEKLY") {
+      var mask = 0;
+      $$("#rf-days-field .chip-day.is-on").forEach(function (c) {
+        mask |= Number(c.getAttribute("data-day"));
+      });
+      if (!mask) {
+        note.textContent = "Pick at least one day.";
+        return;
+      }
+      payload.days_mask = mask;
+    } else {
+      var iv = Number($("#rf-interval").value);
+      if (!isFinite(iv) || iv < 1 || iv > 365) {
+        note.textContent = "Every N days: 1–365.";
+        return;
+      }
+      payload.interval_days = Math.round(iv);
+    }
+    if (anchor === "CLOCK") {
+      var start = hhmmOrNull($("#rf-start"));
+      if (!start) {
+        note.textContent = "Clock routines need a start time.";
+        return;
+      }
+      payload.start_time_local = start;
+      var end = hhmmOrNull($("#rf-end"));
+      if (end) payload.end_time_local = end;
+    } else if (anchor === "AFTER_WAKE") {
+      var off = Number($("#rf-offset").value);
+      if (!isFinite(off) || off < 0) {
+        note.textContent = "After-wake minutes must be 0 or more.";
+        return;
+      }
+      payload.wake_offset_seconds = Math.round(off) * 60;
+    } else if (anchor === "WIND_DOWN") {
+      var rawOff = String($("#rf-offset").value || "").trim();
+      if (rawOff === "") {
+        payload.wake_offset_seconds = null;
+      } else {
+        var off2 = Number(rawOff);
+        if (!isFinite(off2) || off2 < 0) {
+          note.textContent = "Wind-down offset must be 0 or more (or blank).";
+          return;
+        }
+        payload.wake_offset_seconds = Math.round(off2) * 60;
       }
     }
-
-    var proceed = function () {
-      TK.dispatch("CREATE_BLOCK", {
-        title: title,
-        planned_seconds: Math.round(minutes) * 60
-      }).then(function (r) {
-        if (!r.ok) return;
-        var id = pickBlockId(r.ack);
-        $("#nb-title").value = "";
-        $("#nb-ping").value = "";
-        if (id !== null && id !== undefined && id !== "") {
-          TK.dispatch("START_BLOCK", { block_id: id }).then(function (r2) {
-            note.textContent = r2.ok ? "On it." : "Created — press Start when you are ready.";
-            scheduleRefresh();
-          });
-        } else {
-          note.textContent = "Created — press Start when you are ready.";
-          scheduleRefresh();
-        }
-        setTimeout(function () { note.textContent = ""; }, 4000);
-      });
-    };
-
-    if (customPing !== null) {
-      /* CREATE_BLOCK takes ping/prewarn from defaults, so a custom interval
-         is applied to the default setting first (contract stays untouched). */
-      TK.dispatch("SET_SETTING", { key: "default_ping_interval", value: customPing }).then(function (rs) {
-        if (rs.ok) proceed();
-      });
-    } else {
-      proceed();
+    var dur = $("#rf-duration").value;
+    payload.duration_mode = dur;
+    if (dur === "TIMED" && !(anchor === "CLOCK" && payload.end_time_local)) {
+      var pm = Number($("#rf-planned").value);
+      if (!isFinite(pm) || pm < 1) {
+        note.textContent = "Planned minutes: at least 1 (or a start–end span).";
+        return;
+      }
+      payload.planned_seconds = Math.round(pm) * 60;
     }
+    TK.dispatch("CREATE_ROUTINE", payload).then(function (r) {
+      if (r.ok) {
+        $("#rf-title").value = "";
+        note.textContent = "Saved.";
+        scheduleRefresh();
+      } else {
+        note.textContent = (r.error && r.error.message) || "Couldn\u2019t save routine.";
+      }
+      setTimeout(function () { note.textContent = ""; }, 4000);
+    });
+  });
+
+  $("#alert-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var note = $("#af-note");
+    note.textContent = "";
+    var label = $("#af-label").value.trim();
+    if (!label) {
+      note.textContent = "Give it a name first.";
+      return;
+    }
+    var minutes = Number($("#af-interval").value);
+    if (!isFinite(minutes) || minutes < 1 || minutes > 1440) {
+      note.textContent = "Interval: 1–1440 minutes.";
+      return;
+    }
+    TK.dispatch("CREATE_ALERT", {
+      label: label,
+      interval_seconds: Math.round(minutes) * 60,
+      active_start_local: hhmmOrNull($("#af-start")),
+      active_end_local: hhmmOrNull($("#af-end"))
+    }).then(function (r) {
+      if (r.ok) {
+        $("#af-label").value = "";
+        note.textContent = "Saved.";
+        scheduleRefresh();
+      } else {
+        note.textContent = (r.error && r.error.message) || "Couldn\u2019t save alert.";
+      }
+      setTimeout(function () { note.textContent = ""; }, 4000);
+    });
   });
 
   /* ---------------- history ---------------- */
@@ -939,14 +1868,6 @@
     });
   }
 
-  function populateRecurringSettings() {
-    var rc = snap && snap.recurring_check;
-    $("#rc-enabled").checked = !!(rc && rc.enabled);
-    $("#rc-label").value = (rc && rc.label) || "";
-    $("#rc-minutes").value =
-      rc && rc.interval_seconds ? Math.max(1, Math.round(rc.interval_seconds / 60)) : 60;
-  }
-
   function populateSettings() {
     var s = settingsMerged();
     settingsBaseline = JSON.parse(JSON.stringify(s));
@@ -966,7 +1887,6 @@
         if (out) out.textContent = el.value;
       }
     });
-    populateRecurringSettings();
     settingsDirty = false;
   }
 
@@ -1047,30 +1967,6 @@
     );
   }
 
-  function saveRecurring() {
-    var errEl = $("#rc-error");
-    errEl.hidden = true;
-    var enabled = $("#rc-enabled").checked;
-    var label = $("#rc-label").value.trim();
-    var minutes = Number($("#rc-minutes").value);
-    if (!isFinite(minutes) || minutes < 1) {
-      errEl.textContent = "Interval needs to be at least 1 minute.";
-      errEl.hidden = false;
-      return;
-    }
-    var payload = { enabled: enabled, interval_seconds: Math.min(1440, Math.round(minutes)) * 60 };
-    if (label) payload.label = label;
-    TK.dispatch("SET_RECURRING_CHECK", payload).then(function (r) {
-      if (!r.ok) {
-        errEl.textContent = (r.error && r.error.message) || "That didn\u2019t save — try again.";
-        errEl.hidden = false;
-        return;
-      }
-      settingsDirty = false;
-      showOk($("#rc-ok"), "Saved");
-      scheduleRefresh();
-    });
-  }
 
   $("#panel-settings").addEventListener("input", function (e) {
     var t = e.target;

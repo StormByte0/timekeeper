@@ -314,3 +314,143 @@ input[type="range"] { accent-color: var(--accent); width: 100%; max-width: 220px
 .checkin-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .checkin-main-btn { grid-column: span 2; }
 .checkin-actions .btn { padding: 9px 6px; font-size: 13px; white-space: nowrap; }
+
+/* ---------- v2 (TK-DESIGN-002): add bar, presets, chips, checklists ---------- */
+
+.add-bar .preset-chips {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;
+}
+.chip {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--chip);
+  color: var(--chip-ink);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.chip:hover { background: var(--accent-soft); }
+.chip.is-on {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.chip-customize { margin-left: auto; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip-row .chip { padding: 3px 10px; }
+.chip-row input[type="number"] {
+  width: 74px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  font-size: 13px;
+}
+#ab-custom-drawer {
+  margin-top: 10px; padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+#ab-custom-drawer .hint { margin-top: 6px; display: block; }
+
+/* ---------- Today's schedule / routine rows ---------- */
+
+.routines-card .wind-down-title { margin-top: 14px; font-size: 13px; color: var(--muted); }
+.routine-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.routine-row {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--warm);
+  padding: 10px 12px;
+}
+.routine-main {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+}
+.routine-title { font-weight: 600; }
+.routine-actions { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Weekly grid (Routines tab) */
+.week-grid { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.week-col { flex: 1 0 110px; min-width: 110px; }
+.week-day {
+  font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--muted); margin-bottom: 6px; text-align: center;
+}
+.week-cell {
+  border: 1px solid var(--border-soft);
+  background: var(--warm);
+  border-radius: 10px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  margin-bottom: 6px;
+}
+.week-cell.is-off { opacity: 0.45; }
+.week-cell.week-empty { border-style: dashed; background: none; text-align: center; }
+
+/* ---------- pending alert notices (Today card + Alerts tab) ---------- */
+
+.pending-alert-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.pending-alert-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: var(--sand-bg);
+  border: 1px solid var(--sand-border);
+  color: var(--sand-ink);
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+.pending-alert-label { font-weight: 600; }
+.pending-alert-actions { display: flex; gap: 6px; }
+
+.alert-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.alert-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--warm);
+  padding: 10px 12px;
+  flex-wrap: wrap;
+}
+.alert-main { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.alert-title { font-weight: 600; }
+.alert-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ---------- inline checklists (§3.3 — memory aids, never gates) ---------- */
+
+.chk-list { margin-top: 8px; }
+.chk-list ul { list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.chk-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 13px;
+}
+.chk-row .chk-label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.chk-row.is-checked .chk-label { color: var(--muted); text-decoration: line-through; }
+.chk-del { font-size: 11.5px; }
+.chk-progress { display: inline-block; font-size: 12px; margin-right: 6px; }
+.chk-add { display: inline-flex; gap: 6px; align-items: center; margin-top: 4px; }
+.chk-add-input {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-size: 12.5px;
+  background: var(--card);
+  width: 150px;
+}
+.chk-scope-row { margin-top: 6px; display: flex; gap: 6px; }
+
+/* ---------- queue editors (v2 §4.2.4) ---------- */
+
+.obl-editor {
+  display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center;
+}
+.obl-editor input {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 13px;
+  background: var(--card);
+}
+.obl-editor .edit-title { flex: 1 1 160px; }
+.obl-editor .edit-minutes { width: 90px; }
+.badge-preset { font-weight: 400; font-size: 11px; margin-left: 6px; }
+.timer-open { font-size: 13px; }

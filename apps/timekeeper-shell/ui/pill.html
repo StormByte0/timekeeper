@@ -13,6 +13,7 @@
     <div class="pill-title" id="pill-title"></div>
     <div class="pill-timer" id="pill-timer"></div>
     <div class="pill-sub" id="pill-sub"></div>
+    <div class="pill-alerts" id="pill-alerts" hidden></div>
   </div>
   <div class="pill-actions" id="pill-actions">
     <button class="pill-btn" id="pill-toggle" type="button" hidden>Pause</button>
@@ -69,8 +70,43 @@
     );
 
     timer.update(b);
+    renderAlerts();
     tick();
   }
+
+  /* v2 §2.2: pending alert notices as a subtle secondary line with
+     one-click Done / Snooze — never steals focus, never stacks. */
+  function renderAlerts() {
+    var host = $("pill-alerts");
+    var pending = ((snap && snap.alerts) || []).filter(function (a) {
+      return a.pending_since;
+    });
+    if (!pending.length) {
+      host.hidden = true;
+      host.innerHTML = "";
+      return;
+    }
+    host.hidden = false;
+    host.innerHTML = pending.map(function (a) {
+      var aid = TK.esc(a.id);
+      return (
+        '<div class="pill-alert-row">' +
+        '<span class="pill-alert-label">' + TK.esc(a.label) + "</span>" +
+        '<span class="pill-alert-btns">' +
+        '<button class="pill-btn pill-btn-mini" data-ack="' + aid + '" type="button">Done</button>' +
+        '<button class="pill-btn pill-btn-mini" data-snooze="' + aid + '" type="button">Snooze</button>' +
+        "</span></div>"
+      );
+    }).join("");
+  }
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("[data-ack],[data-snooze]") : null;
+    if (!b) return;
+    var id = b.getAttribute("data-ack") || b.getAttribute("data-snooze");
+    var intent = b.hasAttribute("data-ack") ? "ACK_ALERT" : "SNOOZE_ALERT";
+    TK.dispatch(intent, { alert_id: id }).then(after);
+  });
 
   function setIdle(text) {
     idle = true;
@@ -83,6 +119,7 @@
     $("pill-sub").textContent = "";
     $("pill-toggle").hidden = true;
     $("pill-move").hidden = true;
+    renderAlerts();
   }
 
   /* 250ms ticker: interpolated elapsed, frozen unless ACTIVE */

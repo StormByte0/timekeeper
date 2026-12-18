@@ -6,13 +6,15 @@
 //! * `Ctrl+Shift+Alt+Space` focuses the check-in surface for keyboard-only
 //!   use — on Windows this temporarily clears `WS_EX_NOACTIVATE`, focuses,
 //!   and restores the style + previous foreground window on blur (ADR-021);
-//! * `Ctrl+Shift+Alt+P` toggles the pill.
+//! * `Ctrl+Shift+Alt+P` toggles the pill;
+//! * `Ctrl+Shift+Alt+N` (v2 §4.2) quick-captures: opens the main window
+//!   focused on the "Add a task" input (`tk://quick_capture`).
 //!
 //! Held-key repeats are suppressed (§5.2): a chord fires once per press —
 //! `Pressed` events are ignored until the matching `Released` arrives.
 //! Bindings come from settings (`hotkey_dispatch`, `hotkey_focus`,
-//! `hotkey_pill_toggle`) and are re-registered by restarting the app
-//! (documented limitation, see shell README).
+//! `hotkey_pill_toggle`, `hotkey_quick_capture`) and are re-registered by
+//! restarting the app (documented limitation, see shell README).
 
 use crate::commands;
 use crate::platform;
@@ -33,6 +35,8 @@ pub enum Action {
     Done,
     FocusCheckin,
     PillToggle,
+    /// v2 §4.2: open the main window focused on the add bar's title input.
+    QuickCapture,
 }
 
 struct HotkeyState {
@@ -101,6 +105,9 @@ pub fn register(app: &tauri::App, engine: crate::SharedEngine) -> tauri::Result<
     }
     if let Some(h) = parse_chord(&settings.hotkey_pill_toggle) {
         reg(&manager, h, Action::PillToggle);
+    }
+    if let Some(h) = parse_chord(&settings.hotkey_quick_capture) {
+        reg(&manager, h, Action::QuickCapture);
     }
 
     MANAGER.with(|slot| *slot.borrow_mut() = Some(manager));
@@ -172,7 +179,16 @@ fn run_action(app: &AppHandle, action: Action) {
                 }
             }
         }
+        Action::QuickCapture => quick_capture(app),
     }
+}
+
+/// v2 §4.2: user-initiated open — surfaces the main window (creating it
+/// after a close, §2.1 / AC #12) and tells the webview to focus the add
+/// bar's title input. The webview owns the focus; the shell only signals.
+fn quick_capture(app: &AppHandle) {
+    crate::open_main_window(app);
+    let _ = tauri::Emitter::emit(app, "tk://quick_capture", ());
 }
 
 /// §5.2 focus path. On Windows, `WS_EX_NOACTIVATE` blocks keyboard focus, so
